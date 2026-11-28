@@ -40,6 +40,49 @@
     }
   });
 
+  // VR 選單（指令卡第 8 條的範本）
+  AFRAME.registerComponent('menu-label', {
+    schema: { type: 'string' },
+    init: function () {
+      var c = document.createElement('canvas'); c.width = 512; c.height = 256;
+      var g = c.getContext('2d');
+      g.fillStyle = '#f59e0b'; g.fillRect(0, 0, 512, 256);
+      g.fillStyle = '#1a1300'; g.font = 'bold 80px sans-serif';
+      g.textAlign = 'center'; g.textBaseline = 'middle';
+      g.fillText(this.data, 256, 128);
+      this.tex = new THREE.CanvasTexture(c);
+      this.apply();
+    },
+    apply: function () {
+      var mesh = this.el.getObject3D('mesh');
+      if (!mesh) { setTimeout(this.apply.bind(this), 50); return; }
+      mesh.material.map = this.tex; mesh.material.color.set('#ffffff'); mesh.material.needsUpdate = true;
+    }
+  });
+  AFRAME.registerComponent('vr-menu', {
+    init: function () {
+      var el = this.el, scene = el.sceneEl;
+      this.p = new THREE.Vector3(); this.q = new THREE.Quaternion(); this.e = new THREE.Euler();
+      scene.addEventListener('enter-vr', function () { el.setAttribute('visible', true); });
+      scene.addEventListener('exit-vr', function () { el.setAttribute('visible', false); });
+      el.addEventListener('click', function (evt) {
+        if (!el.getAttribute('visible')) return;
+        var a = evt.target.getAttribute('data-action');
+        if (a === 'exit') scene.exitVR();
+        if (a === 'lobby') window.location.href = '../../';
+        if (a === 'reload') window.location.reload();
+      });
+    },
+    tick: function () {
+      var cam = this.el.sceneEl.camera;
+      if (!cam) return;
+      cam.getWorldPosition(this.p); cam.getWorldQuaternion(this.q);
+      this.e.setFromQuaternion(this.q, 'YXZ');
+      this.el.object3D.position.copy(this.p);
+      this.el.object3D.rotation.set(0, this.e.y, 0);
+    }
+  });
+
   AFRAME.registerComponent('star-game', {
     init: function () {
       var scene = this.el, panel = document.querySelector('#panel');
@@ -98,6 +141,16 @@
 
   <a-circle rotation="-90 0 0" radius="8" color="#1e293b"></a-circle>
   <a-ring rotation="-90 0 0" position="0 0.01 0" radius-inner="0.4" radius-outer="0.5" color="#f59e0b"></a-ring>
+
+  <!-- VR 選單 -->
+  <a-entity id="vrMenu" vr-menu visible="false">
+    <a-entity position="0 1.04 -0.6" rotation="60 0 0">
+      <a-plane width="1.1" height="0.42" material="color: #0f172a; opacity: 0.92; side: double; shader: flat"></a-plane>
+      <a-plane class="clickable" data-action="exit" position="-0.36 0 0.01" width="0.32" height="0.16" material="side: double; shader: flat" menu-label="退出 VR"></a-plane>
+      <a-plane class="clickable" data-action="lobby" position="0 0 0.01" width="0.32" height="0.16" material="side: double; shader: flat" menu-label="回到大廳"></a-plane>
+      <a-plane class="clickable" data-action="reload" position="0.36 0 0.01" width="0.32" height="0.16" material="side: double; shader: flat" menu-label="重新整理"></a-plane>
+    </a-entity>
+  </a-entity>
 </a-scene>
 
 <!-- vr-gallery:back -->
