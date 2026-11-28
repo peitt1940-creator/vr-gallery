@@ -1,0 +1,607 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>奇幻滑龍道：WebXR 互動遊戲</title>
+  <script src="https://aframe.io/releases/1.8.0/aframe.min.js"></script>
+  <script>
+    // ==========================================
+    // 1. Canvas 中文貼圖生成器（無外部字型依賴）
+    // ==========================================
+    function createChineseTextTexture(options) {
+      const {
+        width = 1024,
+        height = 512,
+        bgColor = '#1e293b',
+        borderColor = '#38bdf8',
+        borderWidth = 12,
+        title = '',
+        titleColor = '#fde047',
+        titleSize = 56,
+        lines = [],
+        textColor = '#f8fafc',
+        fontSize = 36,
+        align = 'center'
+      } = options;
+
+      const canvas = document.createElement('canvas');
+      canvas.width = width;
+      canvas.height = height;
+      const ctx = canvas.getContext('2d');
+
+      // 背景填滿
+      ctx.fillStyle = bgColor;
+      ctx.fillRect(0, 0, width, height);
+
+      // 邊框繪製
+      if (borderWidth > 0) {
+        ctx.strokeStyle = borderColor;
+        ctx.lineWidth = borderWidth;
+        ctx.strokeRect(
+          borderWidth / 2,
+          borderWidth / 2,
+          width - borderWidth,
+          height - borderWidth
+        );
+      }
+
+      ctx.textAlign = align;
+      ctx.textBaseline = 'middle';
+      const xPos = align === 'center' ? width / 2 : 50;
+
+      // 繪製標題
+      let currentY = title ? height * 0.22 : height * 0.25;
+      if (title) {
+        ctx.fillStyle = titleColor;
+        ctx.font = `bold ${titleSize}px "Microsoft JhengHei", "PingFang TC", "Noto Sans TC", sans-serif`;
+        ctx.fillText(title, xPos, currentY);
+        currentY += titleSize * 1.45;
+      }
+
+      // 繪製內文多行
+      ctx.fillStyle = textColor;
+      ctx.font = `bold ${fontSize}px "Microsoft JhengHei", "PingFang TC", "Noto Sans TC", sans-serif`;
+      const lineHeight = fontSize * 1.45;
+
+      if (!title && lines.length === 1) {
+        currentY = height / 2;
+      }
+
+      lines.forEach((line) => {
+        ctx.fillText(line, xPos, currentY);
+        currentY += lineHeight;
+      });
+
+      const texture = new THREE.CanvasTexture(canvas);
+      texture.needsUpdate = true;
+      return texture;
+    }
+
+    // 貼圖套用組件
+    AFRAME.registerComponent('cn-panel', {
+      schema: {
+        title: { type: 'string', default: '' },
+        lines: { type: 'string', default: '' }, // 以 | 分隔多行
+        bg: { type: 'string', default: '#0f172a' },
+        border: { type: 'string', default: '#38bdf8' },
+        titleColor: { type: 'string', default: '#fde047' },
+        textColor: { type: 'string', default: '#ffffff' },
+        width: { type: 'number', default: 1024 },
+        height: { type: 'number', default: 512 },
+        titleSize: { type: 'number', default: 54 },
+        fontSize: { type: 'number', default: 36 }
+      },
+      init: function () {
+        this.updateTexture();
+      },
+      update: function () {
+        this.updateTexture();
+      },
+      updateTexture: function () {
+        const data = this.data;
+        const lineArr = data.lines ? data.lines.split('|') : [];
+        const tex = createChineseTextTexture({
+          width: data.width,
+          height: data.height,
+          bgColor: data.bg,
+          borderColor: data.border,
+          title: data.title,
+          titleColor: data.titleColor,
+          titleSize: data.titleSize,
+          lines: lineArr,
+          textColor: data.textColor,
+          fontSize: data.fontSize
+        });
+        const mesh = this.el.getObject3D('mesh');
+        if (mesh) {
+          mesh.material.map = tex;
+          mesh.material.needsUpdate = true;
+        } else {
+          this.el.addEventListener('loaded', () => this.updateTexture(), { once: true });
+        }
+      }
+    });
+
+    // ==========================================
+    // 2. Meta Quest 搖桿移動控制組件
+    // ==========================================
+    AFRAME.registerComponent('thumbstick-locomotion', {
+      schema: {
+        speed: { type: 'number', default: 2.5 }
+      },
+      init: function () {
+        this.axisX = 0;
+        this.axisY = 0;
+        this.rig = document.querySelector('#player-rig');
+        this.camera = document.querySelector('#main-camera');
+
+        // 監聽左右手把搖桿移動
+        this.el.addEventListener('thumbstickmoved', (evt) => {
+          this.axisX = evt.detail.x;
+          this.axisY = evt.detail.y;
+        });
+      },
+      tick: function (time, delta) {
+        if (!this.rig || !this.camera) return;
+        if (Math.abs(this.axisX) < 0.12 && Math.abs(this.axisY) < 0.12) return;
+
+        const dt = delta / 1000;
+        // 取得目前頭盔水平朝向
+        const rotation = this.camera.getAttribute('rotation');
+        const yaw = THREE.MathUtils.degToRad(rotation.y);
+
+        // 計算前進與側移向量
+        const forwardX = -Math.sin(yaw);
+        const forwardZ = -Math.cos(yaw);
+        const rightX = Math.cos(yaw);
+        const rightZ = -Math.sin(yaw);
+
+        const moveX = (forwardX * -this.axisY + rightX * this.axisX) * this.data.speed * dt;
+        const moveZ = (forwardZ * -this.axisY + rightZ * this.axisX) * this.data.speed * dt;
+
+        const pos = this.rig.getAttribute('position');
+        // 限制安全活動範圍，避免迷失在場景外
+        const nextX = THREE.MathUtils.clamp(pos.x + moveX, -6, 6);
+        const nextZ = THREE.MathUtils.clamp(pos.z + moveZ, -5, 6);
+
+        this.rig.setAttribute('position', { x: nextX, y: pos.y, z: nextZ });
+      }
+    });
+
+    // ==========================================
+    // 3. 遊戲核心互動與巨型滑龍道系統
+    // ==========================================
+    window.GameState = {
+      score: 0,
+      boostActive: false,
+      boostTimer: 0
+    };
+
+    function updateScoreBoard() {
+      const board = document.querySelector('#score-board');
+      if (board) {
+        const statusText = window.GameState.boostActive ? '龍車狀態：全速衝刺中！' : '龍車狀態：巡航滑行中';
+        board.setAttribute('cn-panel', 'lines', `目前能量積分：${window.GameState.score} 分|${statusText}`);
+      }
+    }
+
+    // 可點擊能量方塊組件
+    AFRAME.registerComponent('energy-cube', {
+      schema: {
+        points: { type: 'number', default: 10 }
+      },
+      init: function () {
+        this.colors = ['#ef4444', '#f59e0b', '#10b981', '#06b6d4', '#8b5cf6', '#ec4899'];
+        this.colorIdx = Math.floor(Math.random() * this.colors.length);
+        this.el.setAttribute('color', this.colors[this.colorIdx]);
+
+        // 滑鼠或射線懸停放大
+        this.el.addEventListener('mouseenter', () => {
+          this.el.setAttribute('scale', '1.22 1.22 1.22');
+        });
+        this.el.addEventListener('mouseleave', () => {
+          this.el.setAttribute('scale', '1 1 1');
+        });
+
+        // 點擊觸發得分、變色與彈跳特效
+        this.el.addEventListener('click', () => {
+          this.colorIdx = (this.colorIdx + 1) % this.colors.length;
+          this.el.setAttribute('color', this.colors[this.colorIdx]);
+
+          window.GameState.score += this.data.points;
+          updateScoreBoard();
+
+          // 彈跳旋轉動畫
+          this.el.removeAttribute('animation__pop');
+          this.el.setAttribute('animation__pop', {
+            property: 'scale',
+            from: '1.5 1.5 1.5',
+            to: '1 1 1',
+            dur: 350,
+            easing: 'easeOutElastic'
+          });
+        });
+      }
+    });
+
+    // 平板／射線 移動按鈕組件
+    AFRAME.registerComponent('move-button', {
+      schema: {
+        dx: { type: 'number', default: 0 },
+        dz: { type: 'number', default: 0 },
+        reset: { type: 'boolean', default: false }
+      },
+      init: function () {
+        const rig = document.querySelector('#player-rig');
+        this.el.addEventListener('mouseenter', () => {
+          this.el.setAttribute('scale', '1.12 1.12 1.12');
+        });
+        this.el.addEventListener('mouseleave', () => {
+          this.el.setAttribute('scale', '1 1 1');
+        });
+        this.el.addEventListener('click', () => {
+          if (!rig) return;
+          if (this.data.reset) {
+            rig.setAttribute('position', { x: 0, y: 0, z: 0 });
+            return;
+          }
+          const pos = rig.getAttribute('position');
+          const nextX = THREE.MathUtils.clamp(pos.x + this.data.dx, -6, 6);
+          const nextZ = THREE.MathUtils.clamp(pos.z + this.data.dz, -5, 6);
+          rig.setAttribute('position', { x: nextX, y: pos.y, z: nextZ });
+        });
+      }
+    });
+
+    // 啟動龍車加速按鈕組件
+    AFRAME.registerComponent('boost-button', {
+      init: function () {
+        this.el.addEventListener('click', () => {
+          window.GameState.boostActive = true;
+          window.GameState.boostTimer = 4.0; // 加速 4 秒
+          window.GameState.score += 30;
+          updateScoreBoard();
+
+          this.el.setAttribute('animation__press', {
+            property: 'scale',
+            from: '1.25 1.25 1.25',
+            to: '1 1 1',
+            dur: 300
+          });
+        });
+      }
+    });
+
+    // 關閉說明板按鈕組件
+    AFRAME.registerComponent('close-intro', {
+      init: function () {
+        this.el.addEventListener('click', () => {
+          const introGroup = document.querySelector('#intro-board-group');
+          if (introGroup) {
+            introGroup.setAttribute('visible', 'false');
+            // 隱藏後將內部可點擊物件移出 clickable，避免遮擋後方射線
+            const btn = introGroup.querySelector('.clickable');
+            if (btn) btn.classList.remove('clickable');
+          }
+        });
+      }
+    });
+
+    // 巨型滑龍道自動建構器與龍車動畫控制
+    AFRAME.registerComponent('dragon-slide-system', {
+      init: function () {
+        const container = this.el;
+        const segments = 36;
+        this.pathPoints = [];
+
+        // 1. 生成巨型 S 型俯衝滑龍道（位於前方 2.2m ~ 4.0m 範圍）
+        for (let i = 0; i <= segments; i++) {
+          const t = i / segments;
+          // X 軸從 -3.4m 滑行到 +3.4m
+          const x = -3.4 + t * 6.8;
+          // Y 軸從高處 3.3m 俯衝到 0.7m 再微幅上揚形成龍尾
+          const y = 3.3 - Math.sin(t * Math.PI * 0.78) * 2.55 + Math.sin(t * Math.PI * 2.5) * 0.18;
+          // Z 軸保持在 -2.6m ~ -3.8m 的最佳觀賞與點擊距離
+          const z = -3.1 - Math.sin(t * Math.PI * 1.5) * 0.65;
+
+          this.pathPoints.push(new THREE.Vector3(x, y, z));
+
+          // 建立滑道主體節段（漸層彩虹龍鱗配色）
+          const hue = (t * 260) % 360;
+          const segBox = document.createElement('a-box');
+          segBox.setAttribute('position', `${x} ${y} ${z}`);
+          segBox.setAttribute('width', '0.32');
+          segBox.setAttribute('height', '0.12');
+          segBox.setAttribute('depth', '0.68');
+          segBox.setAttribute('color', `hsl(${hue}, 85%, 55%)`);
+
+          // 計算切線傾角
+          const nextT = Math.min(1, (i + 1) / segments);
+          const nx = -3.4 + nextT * 6.8;
+          const ny = 3.3 - Math.sin(nextT * Math.PI * 0.78) * 2.55 + Math.sin(nextT * Math.PI * 2.5) * 0.18;
+          const angleZ = THREE.MathUtils.radToDeg(Math.atan2(ny - y, nx - x));
+          segBox.setAttribute('rotation', `0 0 ${angleZ}`);
+          container.appendChild(segBox);
+
+          // 左右兩側護欄
+          [-0.32, 0.32].forEach((offsetZ) => {
+            const rail = document.createElement('a-box');
+            rail.setAttribute('position', `${x} ${y + 0.12} ${z + offsetZ}`);
+            rail.setAttribute('width', '0.32');
+            rail.setAttribute('height', '0.16');
+            rail.setAttribute('depth', '0.06');
+            rail.setAttribute('color', '#fde047');
+            rail.setAttribute('rotation', `0 0 ${angleZ}`);
+            container.appendChild(rail);
+          });
+
+          // 每隔 6 節放置一根黃金支柱與光環
+          if (i % 6 === 0) {
+            const pillar = document.createElement('a-cylinder');
+            pillar.setAttribute('position', `${x} ${y / 2} ${z}`);
+            pillar.setAttribute('radius', '0.07');
+            pillar.setAttribute('height', `${y}`);
+            pillar.setAttribute('color', '#cbd5e1');
+            container.appendChild(pillar);
+
+            if (i > 0 && i < segments) {
+              const ring = document.createElement('a-torus');
+              ring.setAttribute('position', `${x} ${y + 0.45} ${z}`);
+              ring.setAttribute('radius', '0.55');
+              ring.setAttribute('radius-tubular', '0.04');
+              ring.setAttribute('rotation', `0 ${90 + angleZ} 0`);
+              ring.setAttribute('color', '#38bdf8');
+              container.appendChild(ring);
+            }
+          }
+        }
+
+        // 2. 在滑道起點（左上高處）建立巨型「金龍頭」造型
+        const startPt = this.pathPoints[0];
+        const dragonHead = document.createElement('a-entity');
+        dragonHead.setAttribute('position', `${startPt.x - 0.35} ${startPt.y + 0.45} ${startPt.z}`);
+
+        // 龍頭主體
+        const headBox = document.createElement('a-box');
+        headBox.setAttribute('width', '0.85');
+        headBox.setAttribute('height', '0.7');
+        headBox.setAttribute('depth', '0.85');
+        headBox.setAttribute('color', '#dc2626');
+        dragonHead.appendChild(headBox);
+
+        // 龍嘴拱門
+        const snout = document.createElement('a-box');
+        snout.setAttribute('position', '0.45 -0.1 0');
+        snout.setAttribute('width', '0.45');
+        snout.setAttribute('height', '0.35');
+        snout.setAttribute('depth', '0.7');
+        snout.setAttribute('color', '#f59e0b');
+        dragonHead.appendChild(snout);
+
+        // 雙龍角
+        [-0.28, 0.28].forEach((zOff) => {
+          const horn = document.createElement('a-cone');
+          horn.setAttribute('position', `-0.15 0.58 ${zOff}`);
+          horn.setAttribute('radius-bottom', '0.1');
+          horn.setAttribute('radius-top', '0.01');
+          horn.setAttribute('height', '0.55');
+          horn.setAttribute('rotation', '0 0 25');
+          horn.setAttribute('color', '#fde047');
+          dragonHead.appendChild(horn);
+
+          // 龍眼
+          const eye = document.createElement('a-sphere');
+          eye.setAttribute('position', `0.3 0.16 ${zOff * 1.45}`);
+          eye.setAttribute('radius', '0.1');
+          eye.setAttribute('color', '#fef08a');
+          dragonHead.appendChild(eye);
+        });
+        container.appendChild(dragonHead);
+
+        // 3. 在滑道終點（右下處）建立「龍尾」造型
+        const endPt = this.pathPoints[this.pathPoints.length - 1];
+        const tailCone = document.createElement('a-cone');
+        tailCone.setAttribute('position', `${endPt.x + 0.45} ${endPt.y + 0.25} ${endPt.z}`);
+        tailCone.setAttribute('radius-bottom', '0.35');
+        tailCone.setAttribute('radius-top', '0.02');
+        tailCone.setAttribute('height', '0.9');
+        tailCone.setAttribute('rotation', '0 0 -55');
+        tailCone.setAttribute('color', '#10b981');
+        container.appendChild(tailCone);
+
+        // 4. 取得滑行的小龍車實體
+        this.cart = document.querySelector('#dragon-cart');
+        this.progress = 0;
+      },
+      tick: function (time, delta) {
+        if (!this.cart || this.pathPoints.length < 2) return;
+        const dt = delta / 1000;
+
+        // 處理加速倒數
+        if (window.GameState.boostActive) {
+          window.GameState.boostTimer -= dt;
+          if (window.GameState.boostTimer <= 0) {
+            window.GameState.boostActive = false;
+            updateScoreBoard();
+          }
+        }
+
+        const speed = window.GameState.boostActive ? 0.55 : 0.22;
+        this.progress += speed * dt;
+        if (this.progress >= 1) {
+          this.progress = 0;
+        }
+
+        const totalSegs = this.pathPoints.length - 1;
+        const exactIdx = this.progress * totalSegs;
+        const idx = Math.floor(exactIdx);
+        const frac = exactIdx - idx;
+
+        const p1 = this.pathPoints[idx];
+        const p2 = this.pathPoints[Math.min(totalSegs, idx + 1)];
+
+        const curX = THREE.MathUtils.lerp(p1.x, p2.x, frac);
+        const curY = THREE.MathUtils.lerp(p1.y, p2.y, frac) + 0.24;
+        const curZ = THREE.MathUtils.lerp(p1.z, p2.z, frac);
+
+        this.cart.setAttribute('position', `${curX} ${curY} ${curZ}`);
+
+        const slope = THREE.MathUtils.radToDeg(Math.atan2(p2.y - p1.y, p2.x - p1.x));
+        this.cart.setAttribute('rotation', `0 0 ${slope}`);
+      }
+    });
+  </script>
+</head>
+<body>
+  <a-scene background="color: #0b1120" renderer="antialias: true">
+    <!-- 燈光配置 -->
+    <a-light type="ambient" color="#ffffff" intensity="0.75"></a-light>
+    <a-light type="directional" position="2 6 4" color="#fef08a" intensity="0.9"></a-light>
+    <a-light type="point" position="0 2.5 -2.5" color="#38bdf8" intensity="0.8" distance="10"></a-light>
+
+    <!-- 天空與奇幻地板 -->
+    <a-sky color="#0f172a"></a-sky>
+    <a-plane position="0 0 -2" rotation="-90 0 0" width="16" height="16" color="#1e293b"></a-plane>
+    <a-ring position="0 0.01 -2" rotation="-90 0 0" radius-inner="3.8" radius-outer="4.0" color="#38bdf8"></a-ring>
+    <a-ring position="0 0.01 -2" rotation="-90 0 0" radius-inner="1.2" radius-outer="1.3" color="#f59e0b"></a-ring>
+
+    <!-- 玩家視角與 Meta Quest 雙手控制器（支援搖桿移動與射線點擊） -->
+    <a-entity id="player-rig" position="0 0 0">
+      <a-camera id="main-camera" position="0 1.6 0" cursor="rayOrigin: mouse" raycaster="objects: .clickable"></a-camera>
+      <a-entity laser-controls="hand: left" raycaster="objects: .clickable; lineColor: #38bdf8" thumbstick-locomotion="speed: 2.5"></a-entity>
+      <a-entity laser-controls="hand: right" raycaster="objects: .clickable; lineColor: #f43f5e" thumbstick-locomotion="speed: 2.5"></a-entity>
+    </a-entity>
+
+    <!-- ==========================================
+         遊戲開場正前方中文說明板（距離 1.8 公尺）
+         ========================================== -->
+    <a-entity id="intro-board-group" position="0 1.65 -1.8">
+      <a-plane width="2.1" height="1.15"
+        cn-panel="title: 奇幻滑龍道：能量方塊大挑戰;
+                  lines: 1. 點擊空中旋轉的「能量方塊」收集高分|2. 點擊「龍車加速」讓巨龍滑道全速衝刺|3. 推動 VR 手把搖桿或點擊下方方向鍵移動;
+                  bg: #0f172a;
+                  border: #fde047;
+                  titleColor: #fde047;
+                  textColor: #f8fafc;
+                  titleSize: 48;
+                  fontSize: 32">
+      </a-plane>
+      <!-- 開始遊玩關閉按鈕 -->
+      <a-box class="clickable" close-intro position="0 -0.72 0.05" width="0.85" height="0.24" depth="0.08" color="#10b981">
+        <a-plane position="0 0 0.045" width="0.82" height="0.21"
+          cn-panel="lines: 點擊開始遊戲; bg: #059669; border: #ffffff; borderWidth: 6; fontSize: 44">
+        </a-plane>
+      </a-box>
+    </a-entity>
+
+    <!-- ==========================================
+         上方狀態與計分看板（距離 3.2 公尺）
+         ========================================== -->
+    <a-plane id="score-board" position="0 3.65 -3.2" width="2.4" height="0.65"
+      cn-panel="title: 巨龍能量站;
+                lines: 目前能量積分：0 分|龍車狀態：巡航滑行中;
+                bg: #1e1b4b;
+                border: #38bdf8;
+                titleColor: #38bdf8;
+                textColor: #ffffff;
+                width: 1024;
+                height: 320;
+                titleSize: 46;
+                fontSize: 34">
+    </a-plane>
+
+    <!-- ==========================================
+         巨型滑龍道主體與龍車（前方 2.5 ~ 3.8 公尺）
+         ========================================== -->
+    <a-entity id="giant-dragon-slide" dragon-slide-system></a-entity>
+
+    <!-- 滑道上的可愛積木小龍車 -->
+    <a-entity id="dragon-cart" position="-3.4 3.5 -3.1">
+      <a-box width="0.45" height="0.26" depth="0.42" color="#f97316"></a-box>
+      <a-sphere position="0.15 0.2 0" radius="0.14" color="#fde047"></a-sphere>
+      <a-cylinder position="-0.15 -0.13 0.18" rotation="90 0 0" radius="0.08" height="0.06" color="#0f172a"></a-cylinder>
+      <a-cylinder position="0.15 -0.13 0.18" rotation="90 0 0" radius="0.08" height="0.06" color="#0f172a"></a-cylinder>
+      <a-cylinder position="-0.15 -0.13 -0.18" rotation="90 0 0" radius="0.08" height="0.06" color="#0f172a"></a-cylinder>
+      <a-cylinder position="0.15 -0.13 -0.18" rotation="90 0 0" radius="0.08" height="0.06" color="#0f172a"></a-cylinder>
+    </a-entity>
+
+    <!-- ==========================================
+         可點擊互動的能量方塊陣列（前方 1.8 ~ 3.2 公尺）
+         ========================================== -->
+    <!-- 左側能量方塊組 -->
+    <a-box class="clickable" energy-cube="points: 10" position="-1.8 2.1 -2.3" width="0.42" height="0.42" depth="0.42"
+      animation="property: rotation; to: 0 360 0; loop: true; dur: 5000; easing: linear">
+    </a-box>
+    <a-box class="clickable" energy-cube="points: 15" position="-2.3 1.2 -2.1" width="0.38" height="0.38" depth="0.38"
+      animation="property: rotation; to: 360 360 0; loop: true; dur: 6000; easing: linear">
+    </a-box>
+
+    <!-- 中央懸浮高分能量方塊組 -->
+    <a-box class="clickable" energy-cube="points: 20" position="-0.65 2.4 -2.5" width="0.45" height="0.45" depth="0.45"
+      animation="property: rotation; to: 0 -360 0; loop: true; dur: 4500; easing: linear">
+    </a-box>
+    <a-box class="clickable" energy-cube="points: 20" position="0.65 2.4 -2.5" width="0.45" height="0.45" depth="0.45"
+      animation="property: rotation; to: 0 360 0; loop: true; dur: 4500; easing: linear">
+    </a-box>
+
+    <!-- 右側能量方塊組 -->
+    <a-box class="clickable" energy-cube="points: 10" position="1.8 2.1 -2.3" width="0.42" height="0.42" depth="0.42"
+      animation="property: rotation; to: 0 -360 0; loop: true; dur: 5000; easing: linear">
+    </a-box>
+    <a-box class="clickable" energy-cube="points: 15" position="2.3 1.2 -2.1" width="0.38" height="0.38" depth="0.38"
+      animation="property: rotation; to: -360 360 0; loop: true; dur: 6000; easing: linear">
+    </a-box>
+
+    <!-- ==========================================
+         前方控制台（距離 1.5 公尺，支援平板點擊與 VR 射線）
+         ========================================== -->
+    <a-entity id="control-console" position="0 0.85 -1.5" rotation="-22 0 0">
+      <!-- 控制台底座 -->
+      <a-box width="1.9" height="0.08" depth="0.65" color="#334155"></a-box>
+
+      <!-- 左側：龍車加速按鈕 -->
+      <a-box class="clickable" boost-button position="-0.55 0.08 0" width="0.62" height="0.1" depth="0.36" color="#ef4444">
+        <a-plane position="0 0.055 0" rotation="-90 0 0" width="0.58" height="0.32"
+          cn-panel="lines: 啟動龍車加速; bg: #dc2626; border: #fde047; borderWidth: 8; width: 512; height: 256; fontSize: 52">
+        </a-plane>
+      </a-box>
+
+      <!-- 右側：方向移動按鈕組（方便平板觸控移動） -->
+      <!-- 前進 -->
+      <a-box class="clickable" move-button="dx: 0; dz: -0.6" position="0.45 0.08 -0.16" width="0.26" height="0.1" depth="0.18" color="#0284c7">
+        <a-plane position="0 0.055 0" rotation="-90 0 0" width="0.24" height="0.16"
+          cn-panel="lines: 前進; bg: #0369a1; border: #ffffff; borderWidth: 6; width: 256; height: 180; fontSize: 64">
+        </a-plane>
+      </a-box>
+      <!-- 後退 -->
+      <a-box class="clickable" move-button="dx: 0; dz: 0.6" position="0.45 0.08 0.16" width="0.26" height="0.1" depth="0.18" color="#0284c7">
+        <a-plane position="0 0.055 0" rotation="-90 0 0" width="0.24" height="0.16"
+          cn-panel="lines: 後退; bg: #0369a1; border: #ffffff; borderWidth: 6; width: 256; height: 180; fontSize: 64">
+        </a-plane>
+      </a-box>
+      <!-- 左移 -->
+      <a-box class="clickable" move-button="dx: -0.6; dz: 0" position="0.16 0.08 0" width="0.24" height="0.1" depth="0.18" color="#0284c7">
+        <a-plane position="0 0.055 0" rotation="-90 0 0" width="0.22" height="0.16"
+          cn-panel="lines: 左移; bg: #0369a1; border: #ffffff; borderWidth: 6; width: 256; height: 180; fontSize: 64">
+        </a-plane>
+      </a-box>
+      <!-- 右移 -->
+      <a-box class="clickable" move-button="dx: 0.6; dz: 0" position="0.74 0.08 0" width="0.24" height="0.1" depth="0.18" color="#0284c7">
+        <a-plane position="0 0.055 0" rotation="-90 0 0" width="0.22" height="0.16"
+          cn-panel="lines: 右移; bg: #0369a1; border: #ffffff; borderWidth: 6; width: 256; height: 180; fontSize: 64">
+        </a-plane>
+      </a-box>
+      <!-- 回起點 -->
+      <a-box class="clickable" move-button="reset: true" position="0.45 0.08 0" width="0.24" height="0.1" depth="0.14" color="#eab308">
+        <a-plane position="0 0.055 0" rotation="-90 0 0" width="0.22" height="0.12"
+          cn-panel="lines: 歸位; bg: #ca8a04; border: #ffffff; borderWidth: 6; width: 256; height: 160; fontSize: 56">
+        </a-plane>
+      </a-box>
+    </a-entity>
+  </a-scene>
+
+<!-- vr-gallery:back -->
+<a id="vrg-back" href="../../" style="position:fixed;top:12px;left:12px;z-index:2147483647;padding:10px 18px;background:rgba(15,23,42,.85);color:#fff;border-radius:999px;font:600 16px/1.2 system-ui,-apple-system,sans-serif;text-decoration:none;box-shadow:0 2px 8px rgba(0,0,0,.3)">← 回大廳</a>
+</body>
+</html>
