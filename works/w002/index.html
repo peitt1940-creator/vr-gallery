@@ -66,13 +66,16 @@
       <a-entity laser-controls="hand: right" raycaster="objects: .clickable"></a-entity>
       <a-entity laser-controls="hand: left" raycaster="objects: .clickable"></a-entity>
 
-      <!-- VR 頭頂抬頭選單（仰角約 60 度，僅跟隨左右轉向） -->
+      <!-- VR 頭頂抬頭選單：
+           1. 位於玩家視線前方仰角約 60 度高處 (y=+2.6, z=-1.5)，平視完全不會擋住畫面。
+           2. 面板朝下傾斜 55 度 (rotation="55 0 0")，正向面對抬頭的玩家，不會反轉。
+           3. 所有面板與按鈕加入 side="double" 確保雙面可見，並使用 shader="flat" 確保不受背光影響清晰顯示文字。 -->
       <a-entity id="vr-menu-anchor" position="0 1.6 0" visible="false">
-        <a-entity id="vr-menu-panel" position="0 1.38 -0.8" rotation="60 0 0">
-          <a-plane width="1.5" height="0.55" color="#1e293b" opacity="0.92"></a-plane>
-          <a-plane id="btn-exit-vr" class="clickable" position="-0.48 0 0.02" width="0.42" height="0.35"></a-plane>
-          <a-plane id="btn-lobby" class="clickable" position="0 0 0.02" width="0.42" height="0.35"></a-plane>
-          <a-plane id="btn-reload" class="clickable" position="0.48 0 0.02" width="0.42" height="0.35"></a-plane>
+        <a-entity id="vr-menu-panel" position="0 2.6 -1.5" rotation="55 0 0">
+          <a-plane width="1.8" height="0.6" material="color: #1e293b; opacity: 0.95; shader: flat; side: double"></a-plane>
+          <a-plane id="btn-exit-vr" class="clickable" position="-0.56 0 0.03" width="0.5" height="0.38" material="shader: flat; side: double"></a-plane>
+          <a-plane id="btn-lobby" class="clickable" position="0 0 0.03" width="0.5" height="0.38" material="shader: flat; side: double"></a-plane>
+          <a-plane id="btn-reload" class="clickable" position="0.56 0 0.03" width="0.5" height="0.38" material="shader: flat; side: double"></a-plane>
         </a-entity>
       </a-entity>
     </a-entity>
@@ -98,7 +101,7 @@
         </a-entity>
       </a-entity>
       <!-- 關卡進度看板 -->
-      <a-plane id="hud-score-plane" position="0.55 0 0" width="1.15" height="0.32"></a-plane>
+      <a-plane id="hud-score-plane" position="0.55 0 0" width="1.15" height="0.32" material="shader: flat"></a-plane>
     </a-entity>
 
     <!-- 怪物容器 (位於前方 3.2 公尺) -->
@@ -114,19 +117,19 @@
     <!-- 遊戲主互動面板 (生僻字題目與三個注音選項，位於前方 2.1 公尺) -->
     <a-entity id="quiz-ui" position="0 1.65 -2.1" visible="false">
       <!-- 題目生僻字看板 -->
-      <a-plane id="question-board" position="0 0.32 0" width="1.7" height="0.72"></a-plane>
+      <a-plane id="question-board" position="0 0.32 0" width="1.7" height="0.72" material="shader: flat"></a-plane>
       <!-- 提示訊息條 -->
-      <a-plane id="feedback-board" position="0 -0.15 0.02" width="1.5" height="0.24"></a-plane>
+      <a-plane id="feedback-board" position="0 -0.15 0.02" width="1.5" height="0.24" material="shader: flat"></a-plane>
       <!-- 三個選項按鈕 -->
-      <a-plane id="opt-0" class="clickable" position="-0.65 -0.48 0.03" width="0.56" height="0.34"></a-plane>
-      <a-plane id="opt-1" class="clickable" position="0 -0.48 0.03" width="0.56" height="0.34"></a-plane>
-      <a-plane id="opt-2" class="clickable" position="0.65 -0.48 0.03" width="0.56" height="0.34"></a-plane>
+      <a-plane id="opt-0" class="clickable" position="-0.65 -0.48 0.03" width="0.56" height="0.34" material="shader: flat"></a-plane>
+      <a-plane id="opt-1" class="clickable" position="0 -0.48 0.03" width="0.56" height="0.34" material="shader: flat"></a-plane>
+      <a-plane id="opt-2" class="clickable" position="0.65 -0.48 0.03" width="0.56" height="0.34" material="shader: flat"></a-plane>
     </a-entity>
 
     <!-- 遊戲開始說明板 / 結算面板 (位於玩家正前方 1.9 公尺) -->
     <a-entity id="start-panel" position="0 1.55 -1.9" visible="true">
-      <a-plane id="info-board" position="0 0.12 0" width="1.85" height="1.15"></a-plane>
-      <a-plane id="start-btn" class="clickable" position="0 -0.62 0.03" width="0.9" height="0.32"></a-plane>
+      <a-plane id="info-board" position="0 0.12 0" width="1.85" height="1.15" material="shader: flat"></a-plane>
+      <a-plane id="start-btn" class="clickable" position="0 -0.62 0.03" width="0.9" height="0.32" material="shader: flat"></a-plane>
     </a-entity>
   </a-scene>
 
@@ -249,19 +252,24 @@
         ctx.fillText(line.text, width / 2, line.y);
       });
 
-      const texture = new THREE.CanvasTexture(canvas);
-      texture.colorSpace = THREE.SRGBColorSpace;
-      const mesh = planeEl.getObject3D('mesh');
-      if (mesh) {
+      const applyTexture = () => {
+        const mesh = planeEl.getObject3D('mesh');
+        if (!mesh) return false;
+        const texture = new THREE.CanvasTexture(canvas);
+        texture.colorSpace = THREE.SRGBColorSpace;
+        texture.needsUpdate = true;
         if (mesh.material.map) mesh.material.map.dispose();
         mesh.material.map = texture;
         mesh.material.color.set('#ffffff');
         mesh.material.needsUpdate = true;
-      } else {
+        return true;
+      };
+
+      if (!applyTexture()) {
         planeEl.addEventListener('object3dset', function onSet(e) {
           if (e.detail.type === 'mesh') {
             planeEl.removeEventListener('object3dset', onSet);
-            drawTextToPlane(planeEl, config);
+            applyTexture();
           }
         });
       }
@@ -278,7 +286,6 @@
       const root = document.createElement('a-entity');
 
       if (type === 'goomba') {
-        // 栗子怪
         root.innerHTML = `
           <a-cone position="0 0.45 0" radius-bottom="0.42" radius-top="0.12" height="0.5" color="#a0522d"></a-cone>
           <a-cylinder position="0 0.18 0" radius="0.22" height="0.24" color="#f5deb3"></a-cylinder>
@@ -290,7 +297,6 @@
           <a-sphere position="0.11 0.36 0.33" radius="0.03" color="#000000"></a-sphere>
         `;
       } else if (type === 'koopa') {
-        // 綠龜兵
         root.innerHTML = `
           <a-sphere position="0 0.32 0" radius="0.34" color="#00a800"></a-sphere>
           <a-torus position="0 0.32 0" rotation="90 0 0" radius="0.33" radius-tubular="0.04" color="#ffffff"></a-torus>
@@ -301,7 +307,6 @@
           <a-sphere position="0.07 0.66 0.39" radius="0.025" color="#000000"></a-sphere>
         `;
       } else if (type === 'boo') {
-        // 幽靈鬼
         root.innerHTML = `
           <a-sphere position="0 0.55 0" radius="0.4" color="#f8fafc"></a-sphere>
           <a-cone position="-0.42 0.55 0" rotation="0 0 70" radius-bottom="0.12" height="0.25" color="#f8fafc"></a-cone>
@@ -311,7 +316,6 @@
           <a-sphere position="0 0.45 0.36" radius="0.11" color="#dc2626"></a-sphere>
         `;
       } else if (type === 'piranha') {
-        // 食人花
         root.innerHTML = `
           <a-cylinder position="0 0.25 0" radius="0.08" height="0.5" color="#22c55e"></a-cylinder>
           <a-sphere position="0 0.65 0" radius="0.32" color="#ef4444"></a-sphere>
@@ -320,7 +324,6 @@
           <a-sphere position="0.16 0.78 0.2" radius="0.05" color="#ffffff"></a-sphere>
         `;
       } else if (type === 'spiny') {
-        // 刺刺龜
         root.innerHTML = `
           <a-sphere position="0 0.3 0" radius="0.36" color="#dc2626"></a-sphere>
           <a-cone position="0 0.72 0" radius-bottom="0.09" height="0.24" color="#ffffff"></a-cone>
@@ -330,7 +333,6 @@
           <a-sphere position="0.12 0.25 0.33" radius="0.05" color="#fbbf24"></a-sphere>
         `;
       } else if (type === 'bobomb') {
-        // 炸彈兵
         root.innerHTML = `
           <a-sphere position="0 0.42 0" radius="0.35" color="#1e293b"></a-sphere>
           <a-cylinder position="0 0.78 0" radius="0.05" height="0.18" color="#cbd5e1"></a-cylinder>
@@ -341,7 +343,6 @@
           <a-box position="0.14 0.08 0.05" width="0.16" height="0.12" depth="0.25" color="#f59e0b"></a-box>
         `;
       } else if (type === 'bullet') {
-        // 砲彈刺客
         root.innerHTML = `
           <a-cylinder position="0 0.52 0" rotation="90 0 0" radius="0.32" height="0.6" color="#0f172a"></a-cylinder>
           <a-sphere position="0 0.52 0.3" radius="0.32" color="#0f172a"></a-sphere>
@@ -351,7 +352,6 @@
           <a-sphere position="0.14 0.58 0.59" radius="0.035" color="#000000"></a-sphere>
         `;
       } else {
-        // 大魔王庫巴
         root.innerHTML = `
           <a-sphere position="0 0.48 0" radius="0.48" color="#15803d"></a-sphere>
           <a-cone position="0 0.98 0" radius-bottom="0.1" height="0.25" color="#ffffff"></a-cone>
@@ -363,7 +363,6 @@
         `;
       }
 
-      // 怪物待機上下彈跳動畫
       root.setAttribute('animation', {
         property: 'position',
         from: '0 0 0',
@@ -457,7 +456,6 @@
       const fbBoard = document.getElementById('feedback-board');
 
       if (chosen === q.ans) {
-        // 答對：選項變綠、發射火球打飛怪物
         drawTextToPlane(optEl, {
           width: 300,
           height: 180,
@@ -476,7 +474,6 @@
           lines: [{ text: `答對了！「${q.char}」讀作 ${q.ans}，火球擊飛怪物！`, size: 30, bold: true, color: '#86efac', y: 58 }]
         });
 
-        // 火球飛向怪物
         const fireball = document.getElementById('fireball');
         fireball.setAttribute('visible', true);
         fireball.setAttribute('position', '0 1.4 -1.2');
@@ -490,7 +487,6 @@
 
         setTimeout(() => {
           fireball.setAttribute('visible', false);
-          // 怪物被打飛旋轉
           const monster = document.getElementById('monster-model');
           monster.setAttribute('animation__die', {
             property: 'position',
@@ -516,7 +512,6 @@
         }, 1150);
 
       } else {
-        // 答錯：選項變紅、怪物衝撞、扣 1 滴血
         state.hp--;
         updateHUD();
 
@@ -538,7 +533,6 @@
           lines: [{ text: `答錯了！遭受攻擊扣 1 滴血（剩餘 ${state.hp} 血）`, size: 30, bold: true, color: '#fca5a5', y: 58 }]
         });
 
-        // 怪物往前衝撞動畫
         const monster = document.getElementById('monster-model');
         monster.setAttribute('animation__lunge', {
           property: 'position',
@@ -564,7 +558,6 @@
       state.currentIndex = 0;
       state.isPlaying = true;
       state.isAnimating = false;
-      // 洗牌題庫
       state.questions = [...QUESTION_BANK].sort(() => Math.random() - 0.5);
 
       document.getElementById('start-panel').setAttribute('visible', false);
@@ -624,38 +617,81 @@
       });
     }
 
+    // 繪製 VR 選單按鈕文字的獨立函式（確保每次進入 VR 或載入時皆能正確渲染）
+    function renderVrMenuButtons() {
+      const btnExitVr = document.getElementById('btn-exit-vr');
+      const btnLobby = document.getElementById('btn-lobby');
+      const btnReload = document.getElementById('btn-reload');
+
+      drawTextToPlane(btnExitVr, {
+        width: 320,
+        height: 220,
+        bgColor: '#dc2626',
+        borderColor: '#ffffff',
+        borderWidth: 10,
+        lines: [{ text: '退出 VR', size: 54, bold: true, color: '#ffffff', y: 112 }]
+      });
+
+      drawTextToPlane(btnLobby, {
+        width: 320,
+        height: 220,
+        bgColor: '#2563eb',
+        borderColor: '#ffffff',
+        borderWidth: 10,
+        lines: [{ text: '回到大廳', size: 54, bold: true, color: '#ffffff', y: 112 }]
+      });
+
+      drawTextToPlane(btnReload, {
+        width: 320,
+        height: 220,
+        bgColor: '#059669',
+        borderColor: '#ffffff',
+        borderWidth: 10,
+        lines: [{ text: '重新整理', size: 54, bold: true, color: '#ffffff', y: 112 }]
+      });
+    }
+
     // 初始化開始說明板與 VR 頭頂選單
     window.addEventListener('DOMContentLoaded', () => {
+      const sceneEl = document.getElementById('scene');
       const infoBoard = document.getElementById('info-board');
       const startBtn = document.getElementById('start-btn');
 
-      // 規則 5：開始說明板寫出遊戲名稱與玩法
-      drawTextToPlane(infoBoard, {
-        width: 820,
-        height: 500,
-        bgColor: '#1e293b',
-        borderColor: '#fbd000',
-        borderWidth: 14,
-        lines: [
-          { text: '🍄 生僻字瑪利歐大冒險 🍄', size: 50, bold: true, color: '#fbd000', y: 85 },
-          { text: '【遊戲玩法說明】', size: 34, bold: true, color: '#38bdf8', y: 165 },
-          { text: '1. 跑酷路上遭遇怪物時，會跳出生僻字題目', size: 28, color: '#ffffff', y: 230 },
-          { text: '2. 點擊正確注音即可發射火球擊飛怪物', size: 28, color: '#86efac', y: 290 },
-          { text: '3. 答錯會被怪物撞擊扣 1 血，連錯三次死亡', size: 28, color: '#fca5a5', y: 350 },
-          { text: '支援平板觸控點擊與 Quest 手把射線點擊', size: 26, color: '#cbd5e1', y: 420 }
-        ]
-      });
+      const initAllTextures = () => {
+        drawTextToPlane(infoBoard, {
+          width: 820,
+          height: 500,
+          bgColor: '#1e293b',
+          borderColor: '#fbd000',
+          borderWidth: 14,
+          lines: [
+            { text: '🍄 生僻字瑪利歐大冒險 🍄', size: 50, bold: true, color: '#fbd000', y: 85 },
+            { text: '【遊戲玩法說明】', size: 34, bold: true, color: '#38bdf8', y: 165 },
+            { text: '1. 跑酷路上遭遇怪物時，會跳出生僻字題目', size: 28, color: '#ffffff', y: 230 },
+            { text: '2. 點擊正確注音即可發射火球擊飛怪物', size: 28, color: '#86efac', y: 290 },
+            { text: '3. 答錯會被怪物撞擊扣 1 血，連錯三次死亡', size: 28, color: '#fca5a5', y: 350 },
+            { text: '支援平板觸控點擊與 Quest 手把射線點擊', size: 26, color: '#cbd5e1', y: 420 }
+          ]
+        });
 
-      drawTextToPlane(startBtn, {
-        width: 420,
-        height: 150,
-        bgColor: '#e11d48',
-        borderColor: '#fbd000',
-        borderWidth: 10,
-        lines: [{ text: '開始闖關', size: 50, bold: true, color: '#ffffff', y: 78 }]
-      });
+        drawTextToPlane(startBtn, {
+          width: 420,
+          height: 150,
+          bgColor: '#e11d48',
+          borderColor: '#fbd000',
+          borderWidth: 10,
+          lines: [{ text: '開始闖關', size: 50, bold: true, color: '#ffffff', y: 78 }]
+        });
 
-      updateHUD();
+        renderVrMenuButtons();
+        updateHUD();
+      };
+
+      if (sceneEl.hasLoaded) {
+        initAllTextures();
+      } else {
+        sceneEl.addEventListener('loaded', initAllTextures);
+      }
 
       // 綁定開始按鈕與選項點擊事件
       startBtn.addEventListener('click', startGame);
@@ -663,57 +699,26 @@
         document.getElementById(`opt-${idx}`).addEventListener('click', () => handleAnswer(idx));
       });
 
-      // 規則 8：VR 遊戲選單設定
-      const btnExitVr = document.getElementById('btn-exit-vr');
-      const btnLobby = document.getElementById('btn-lobby');
-      const btnReload = document.getElementById('btn-reload');
-
-      drawTextToPlane(btnExitVr, {
-        width: 260,
-        height: 200,
-        bgColor: '#dc2626',
-        borderColor: '#ffffff',
-        borderWidth: 8,
-        lines: [{ text: '退出 VR', size: 46, bold: true, color: '#ffffff', y: 105 }]
-      });
-
-      drawTextToPlane(btnLobby, {
-        width: 260,
-        height: 200,
-        bgColor: '#2563eb',
-        borderColor: '#ffffff',
-        borderWidth: 8,
-        lines: [{ text: '回到大廳', size: 46, bold: true, color: '#ffffff', y: 105 }]
-      });
-
-      drawTextToPlane(btnReload, {
-        width: 260,
-        height: 200,
-        bgColor: '#059669',
-        borderColor: '#ffffff',
-        borderWidth: 8,
-        lines: [{ text: '重新整理', size: 46, bold: true, color: '#ffffff', y: 105 }]
-      });
-
-      btnExitVr.addEventListener('click', () => {
+      // 綁定 VR 選單按鈕事件
+      document.getElementById('btn-exit-vr').addEventListener('click', () => {
         document.querySelector('a-scene').exitVR();
       });
 
-      btnLobby.addEventListener('click', () => {
+      document.getElementById('btn-lobby').addEventListener('click', () => {
         window.location.href = '../../';
       });
 
-      btnReload.addEventListener('click', () => {
+      document.getElementById('btn-reload').addEventListener('click', () => {
         window.location.reload();
       });
 
       // 監聽 enter-vr 與 exit-vr 事件控制選單顯示與隱藏
-      const sceneEl = document.getElementById('scene');
       const vrMenuAnchor = document.getElementById('vr-menu-anchor');
       const cameraEl = document.getElementById('camera');
 
       sceneEl.addEventListener('enter-vr', () => {
         vrMenuAnchor.setAttribute('visible', true);
+        renderVrMenuButtons();
       });
 
       sceneEl.addEventListener('exit-vr', () => {
