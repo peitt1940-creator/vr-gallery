@@ -93,11 +93,6 @@
           self.noteIndex++;
         }, 700);
       },
-      toggleMute: function () {
-        this.init();
-        this.isMuted = !this.isMuted;
-        return this.isMuted;
-      },
       playStep: function () {
         if (this.isMuted) return;
         this.init();
@@ -229,13 +224,58 @@
     });
 
     // ==========================================
+    // Meta Quest 手把搖桿監聽元件
+    // ==========================================
+    AFRAME.registerComponent('thumbstick-controller', {
+      init: function () {
+        this.cooldown = 0;
+        var self = this;
+        this.el.addEventListener('thumbstickmoved', function (evt) {
+          var gameEl = document.querySelector('[fp-maze-game]');
+          if (!gameEl || !gameEl.components['fp-maze-game']) return;
+          var game = gameEl.components['fp-maze-game'];
+          if (!game.isPlaying || game.isWon) return;
+
+          var now = Date.now();
+          if (now - self.cooldown < 280) return;
+
+          var x = evt.detail.x;
+          var y = evt.detail.y;
+          var threshold = 0.55;
+
+          if (Math.abs(y) > Math.abs(x)) {
+            if (y < -threshold) {
+              self.cooldown = now;
+              SoundSystem.startBGM();
+              game.moveForward();
+            } else if (y > threshold) {
+              self.cooldown = now;
+              SoundSystem.startBGM();
+              game.moveBackward();
+            }
+          } else {
+            if (x < -threshold) {
+              self.cooldown = now;
+              SoundSystem.startBGM();
+              game.turn(-1);
+            } else if (x > threshold) {
+              self.cooldown = now;
+              SoundSystem.startBGM();
+              game.turn(1);
+            }
+          }
+        });
+      }
+    });
+
+    // ==========================================
     // 第一人稱立體走迷宮核心系統
     // ==========================================
     AFRAME.registerComponent('fp-maze-game', {
       init: function () {
         this.difficulty = 'easy';
         this.gridSize = 5;
-        this.cellSize = 2.6; // 每格通道寬 2.6 公尺，玩家置身其中
+        this.cellSize = 2.6;
         this.wallHeight = 2.8;
         this.maze = [];
         this.playerPos = { r: 0, c: 0 };
@@ -250,13 +290,10 @@
         this.cameraRig = document.getElementById('cameraRig');
         this.mazeWorld = document.getElementById('mazeWorld');
         this.introBoard = document.getElementById('introBoard');
-        this.winBoard = document.getElementById('winBoard');
-        this.statusPanel = document.getElementById('statusPanel');
-        this.musicBtn = document.getElementById('musicBtn');
-        this.navPad = document.getElementById('navPad');
+        this.winGroup = document.getElementById('winGroup');
+        this.winTextPanel = document.getElementById('winTextPanel');
 
         this.bindEvents();
-        this.updateStatusPanel();
       },
 
       getStorageKey: function (diff) {
@@ -286,7 +323,7 @@
       bindEvents: function () {
         var self = this;
 
-        // 難度選擇按鈕
+        // 難度選擇按鈕（開場與過關後選關卡用）
         document.querySelectorAll('.diff-btn').forEach(function (btn) {
           btn.addEventListener('click', function () {
             SoundSystem.startBGM();
@@ -295,28 +332,24 @@
           });
         });
 
-        // 移動與轉向控制按鈕
-        document.querySelectorAll('.nav-btn').forEach(function (btn) {
-          btn.addEventListener('click', function () {
-            SoundSystem.startBGM();
-            var act = btn.getAttribute('data-action');
-            if (act === 'forward') self.moveForward();
-            else if (act === 'back') self.moveBackward();
-            else if (act === 'turnLeft') self.turn(-1);
-            else if (act === 'turnRight') self.turn(1);
-          });
+        // 過關選單按鈕：重玩一次、挑戰其他關卡、返回大廳
+        document.getElementById('btnReplay').addEventListener('click', function () {
+          SoundSystem.startBGM();
+          SoundSystem.playStep();
+          self.startGame(self.difficulty);
         });
 
-        // 音樂開關
-        if (this.musicBtn) {
-          this.musicBtn.addEventListener('click', function () {
-            var muted = SoundSystem.toggleMute();
-            if (!muted) SoundSystem.startBGM();
-            self.musicBtn.setAttribute('cn-panel', 'text', muted ? '音樂：關' : '音樂：開');
-          });
-        }
+        document.getElementById('btnOtherLevels').addEventListener('click', function () {
+          SoundSystem.startBGM();
+          SoundSystem.playStep();
+          self.showLevelSelect();
+        });
 
-        // 鍵盤操作支援
+        document.getElementById('btnLobby').addEventListener('click', function () {
+          window.location.href = '../../';
+        });
+
+        // 鍵盤操作支援（前後左右鍵 / WASD）
         window.addEventListener('keydown', function (e) {
           if (!self.isPlaying || self.isWon) return;
           if (e.key === 'ArrowUp' || e.key === 'w' || e.key === 'W') self.moveForward();
@@ -324,6 +357,20 @@
           else if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') self.turn(-1);
           else if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') self.turn(1);
         });
+      },
+
+      showLevelSelect: function () {
+        this.isPlaying = false;
+        this.isWon = false;
+        this.winGroup.setAttribute('visible', 'false');
+        this.introBoard.setAttribute('visible', 'true');
+        while (this.mazeWorld.firstChild) {
+          this.mazeWorld.removeChild(this.mazeWorld.firstChild);
+        }
+        this.cameraRig.removeAttribute('animation__pos');
+        this.cameraRig.removeAttribute('animation__rot');
+        this.cameraRig.setAttribute('position', '0 0 0');
+        this.cameraRig.setAttribute('rotation', '0 0 0');
       },
 
       startGame: function (level) {
@@ -336,17 +383,16 @@
         this.isPlaying = true;
         this.isWon = false;
 
+        // 隱藏所有介面看板，讓第一人稱視野完全乾淨無遮擋
         this.introBoard.setAttribute('visible', 'false');
-        this.winBoard.setAttribute('visible', 'false');
-        this.navPad.setAttribute('visible', 'true');
+        this.winGroup.setAttribute('visible', 'false');
 
         this.generateMaze(this.gridSize);
 
-        // 起點設在左下角 (r = size - 1, c = 0)，終點設在右上角 (r = 0, c = size - 1)
+        // 起點設在左下角，終點設在右上角
         this.playerPos = { r: this.gridSize - 1, c: 0 };
         this.goalPos = { r: 0, c: this.gridSize - 1 };
 
-        // 根據起點開口自動調整初始面向
         var startCell = this.maze[this.playerPos.r][this.playerPos.c];
         if (!startCell.walls.top) {
           this.facing = 0;
@@ -358,10 +404,8 @@
 
         this.buildMazeWorld();
         this.syncPlayerTransform(false);
-        this.updateStatusPanel();
       },
 
-      // 深度優先演算法生成迷宮
       generateMaze: function (size) {
         var grid = [];
         for (var r = 0; r < size; r++) {
@@ -409,7 +453,6 @@
         this.maze = grid;
       },
 
-      // 建造真實比例的第一人稱 3D 迷宮走廊
       buildMazeWorld: function () {
         while (this.mazeWorld.firstChild) {
           this.mazeWorld.removeChild(this.mazeWorld.firstChild);
@@ -418,7 +461,7 @@
         var size = this.gridSize;
         var cs = this.cellSize;
         var wh = this.wallHeight;
-        var wt = 0.22; // 牆壁厚度
+        var wt = 0.22;
         var self = this;
 
         for (var r = 0; r < size; r++) {
@@ -427,7 +470,7 @@
             var z = r * cs;
             var cell = this.maze[r][c];
 
-            // 地板磁磚（玩家可點擊前方通道地板直接前進）
+            // 地板格子（平板或射線點擊相鄰通道地板也可前進）
             var floor = document.createElement('a-plane');
             floor.setAttribute('rotation', '-90 0 0');
             floor.setAttribute('width', cs - 0.04);
@@ -452,23 +495,14 @@
 
             this.mazeWorld.appendChild(floor);
 
-            // 建造牆壁
-            if (cell.walls.top) {
-              this.createWall(x, z - cs / 2, cs + wt, wh, wt);
-            }
-            if (cell.walls.left) {
-              this.createWall(x - cs / 2, z, wt, wh, cs + wt);
-            }
-            if (r === size - 1 && cell.walls.bottom) {
-              this.createWall(x, z + cs / 2, cs + wt, wh, wt);
-            }
-            if (c === size - 1 && cell.walls.right) {
-              this.createWall(x + cs / 2, z, wt, wh, cs + wt);
-            }
+            if (cell.walls.top) this.createWall(x, z - cs / 2, cs + wt, wh, wt);
+            if (cell.walls.left) this.createWall(x - cs / 2, z, wt, wh, cs + wt);
+            if (r === size - 1 && cell.walls.bottom) this.createWall(x, z + cs / 2, cs + wt, wh, wt);
+            if (c === size - 1 && cell.walls.right) this.createWall(x + cs / 2, z, wt, wh, cs + wt);
           }
         }
 
-        // 在終點處設置發光水晶柱作為目標指示
+        // 終點發光水晶柱
         var gx = this.goalPos.c * cs;
         var gz = this.goalPos.r * cs;
 
@@ -499,7 +533,6 @@
         wall.setAttribute('color', '#3b82f6');
         this.mazeWorld.appendChild(wall);
 
-        // 牆頂導引光條，提升立體空間感與通道辨識度
         var trim = document.createElement('a-box');
         trim.setAttribute('position', x + ' ' + (h + 0.03) + ' ' + z);
         trim.setAttribute('width', w);
@@ -509,7 +542,6 @@
         this.mazeWorld.appendChild(trim);
       },
 
-      // 點擊相鄰地板格子可直接轉向並走過去
       handleFloorClick: function (targetR, targetC) {
         if (!this.isPlaying || this.isWon) return;
         var dr = targetR - this.playerPos.r;
@@ -522,7 +554,6 @@
         else if (dr === 1) targetFacing = 2;
         else if (dc === -1) targetFacing = 3;
 
-        // 檢查該方向是否有牆
         var cell = this.maze[this.playerPos.r][this.playerPos.c];
         if ((targetFacing === 0 && cell.walls.top) ||
             (targetFacing === 1 && cell.walls.right) ||
@@ -532,7 +563,6 @@
           return;
         }
 
-        // 平滑旋轉到該方向並前進一步
         var diff = (targetFacing - this.facing + 4) % 4;
         if (diff === 1) this.rigYaw -= 90;
         else if (diff === 3) this.rigYaw += 90;
@@ -544,7 +574,6 @@
         this.steps++;
         SoundSystem.playStep();
         this.syncPlayerTransform(true);
-        this.updateStatusPanel();
         this.checkWin();
       },
 
@@ -581,7 +610,6 @@
           this.steps++;
           SoundSystem.playStep();
           this.syncPlayerTransform(true);
-          this.updateStatusPanel();
           this.checkWin();
         } else {
           SoundSystem.playBump();
@@ -596,13 +624,13 @@
           this.cameraRig.setAttribute('animation__pos', {
             property: 'position',
             to: tx + ' 0 ' + tz,
-            dur: 220,
+            dur: 200,
             easing: 'easeOutQuad'
           });
           this.cameraRig.setAttribute('animation__rot', {
             property: 'rotation',
             to: '0 ' + this.rigYaw + ' 0',
-            dur: 220,
+            dur: 200,
             easing: 'easeOutQuad'
           });
         } else {
@@ -618,20 +646,17 @@
           this.isWon = true;
           SoundSystem.playWin();
           var isNewRecord = this.saveBestSteps(this.difficulty, this.steps);
+          var best = this.getBestSteps(this.difficulty);
           var diffLabel = this.difficulty === 'easy' ? '簡單 (5×5)' : (this.difficulty === 'medium' ? '中等 (7×7)' : '困難 (9×9)');
-          var recordMsg = isNewRecord ? '★ 刷新最佳紀錄！ ★' : '成功走出立體迷宮！';
-          this.winBoard.setAttribute('cn-panel', 'text', '恭喜抵達終點水晶！|難度：' + diffLabel + '|總步數：' + this.steps + ' 步|' + recordMsg + '|點擊下方「易 / 中 / 難」再挑戰一次');
-          this.winBoard.setAttribute('visible', 'true');
-          this.updateStatusPanel();
-        }
-      },
+          var recordMsg = isNewRecord ? '★ 刷新最佳紀錄！ ★' : ('最佳紀錄：' + best + ' 步');
 
-      updateStatusPanel: function () {
-        var diffName = this.difficulty === 'easy' ? '簡單 5×5' : (this.difficulty === 'medium' ? '中等 7×7' : '困難 9×9');
-        var best = this.getBestSteps(this.difficulty);
-        var bestStr = best !== null ? best + ' 步' : '無';
-        var txt = '難度：' + diffName + ' ｜ 步數：' + this.steps + ' ｜ 最佳：' + bestStr;
-        this.statusPanel.setAttribute('cn-panel', 'text', txt);
+          this.winTextPanel.setAttribute(
+            'cn-panel',
+            'text',
+            '恭喜抵達終點水晶！|難度：' + diffLabel + ' ｜ 步數：' + this.steps + ' 步|' + recordMsg
+          );
+          this.winGroup.setAttribute('visible', 'true');
+        }
       }
     });
   </script>
@@ -659,18 +684,18 @@
     </a-entity>
 
     <!-- ========================================== -->
-    <!-- 第一人稱玩家平台（隨玩家在迷宮中移動與轉向） -->
+    <!-- 第一人稱玩家平台（開始遊戲後視野完全純淨） -->
     <!-- ========================================== -->
     <a-entity id="cameraRig" position="0 0 0">
       <a-camera position="0 1.6 0" cursor="rayOrigin: mouse" raycaster="objects: .clickable"></a-camera>
-      <a-entity laser-controls="hand: right" raycaster="objects: .clickable"></a-entity>
-      <a-entity laser-controls="hand: left" raycaster="objects: .clickable"></a-entity>
+      <a-entity laser-controls="hand: right" raycaster="objects: .clickable" thumbstick-controller></a-entity>
+      <a-entity laser-controls="hand: left" raycaster="objects: .clickable" thumbstick-controller></a-entity>
 
-      <!-- 開場說明板（放在玩家正前方 1.7 公尺） -->
+      <!-- 1. 開場說明與難度選單（開始迷宮後自動隱藏） -->
       <a-entity id="introBoard" position="0 1.55 -1.7">
         <a-plane width="1.9" height="1.15" position="0 0 0"
                  material="shader: flat"
-                 cn-panel="text: 【第一人稱立體迷宮】|玩法說明：|1. 點擊下方「簡單 / 中等 / 困難」進入迷宮|2. 點擊腳前「前進 / 轉向」按鈕或前方地板移動|3. 尋找綠色發光水晶柱即可通關|（開始後自動播放療癒輕音樂）; bg: #0f172a; border: #38bdf8; fontSize: 38; w: 1280; h: 760"></a-plane>
+                 cn-panel="text: 【第一人稱立體迷宮】|玩法說明：|1. 點擊下方難度按鈕進入迷宮|2. 推動手把搖桿（或點擊前方地板 / 方向鍵）移動與轉向|3. 尋找綠色發光水晶柱即可通關|（開始後自動播放療癒輕音樂）; bg: #0f172a; border: #38bdf8; fontSize: 38; w: 1280; h: 760"></a-plane>
 
         <a-plane class="clickable diff-btn" data-level="easy" width="0.48" height="0.2" position="-0.56 -0.38 0.02"
                  material="shader: flat"
@@ -685,52 +710,24 @@
                  cn-panel="text: 困難 (9×9); bg: #dc2626; border: #fecaca; fontSize: 44; w: 420; h: 180"></a-plane>
       </a-entity>
 
-      <!-- 隨身行動操作台（放在玩家前方 1.25 公尺、低頭不擋視線的位置） -->
-      <a-entity id="navPad" visible="false" position="0 0.72 -1.25" rotation="-38 0 0">
-        <!-- 狀態列 -->
-        <a-plane id="statusPanel" width="1.25" height="0.16" position="0 0.25 0"
+      <!-- 2. 抵達終點後的過關選單（重玩一次 / 挑戰其他關卡 / 返回大廳） -->
+      <a-entity id="winGroup" visible="false" position="0 1.55 -1.65">
+        <a-plane id="winTextPanel" width="1.85" height="0.95" position="0 0.05 0"
                  material="shader: flat"
-                 cn-panel="text: 難度：簡單 5×5 ｜ 步數：0 ｜ 最佳：無; bg: #0f172a; border: #38bdf8; fontSize: 36; w: 1000; h: 140"></a-plane>
+                 cn-panel="text: 恭喜抵達終點水晶！; bg: #064e3b; border: #34d399; fontSize: 42; w: 1200; h: 600"></a-plane>
 
-        <!-- 前進 / 後退 / 左轉 / 右轉 -->
-        <a-plane class="clickable nav-btn" data-action="forward" width="0.34" height="0.2" position="0 0.04 0"
+        <a-plane id="btnReplay" class="clickable" width="0.5" height="0.2" position="-0.56 -0.26 0.02"
                  material="shader: flat"
-                 cn-panel="text: ▲ 前進; bg: #0284c7; border: #bae6fd; fontSize: 48; w: 360; h: 210"></a-plane>
+                 cn-panel="text: 重玩一次; bg: #059669; border: #a7f3d0; fontSize: 44; w: 440; h: 180"></a-plane>
 
-        <a-plane class="clickable nav-btn" data-action="turnLeft" width="0.34" height="0.2" position="-0.38 -0.18 0"
+        <a-plane id="btnOtherLevels" class="clickable" width="0.56" height="0.2" position="0 -0.26 0.02"
                  material="shader: flat"
-                 cn-panel="text: ↺ 左轉; bg: #0369a1; border: #bae6fd; fontSize: 48; w: 360; h: 210"></a-plane>
+                 cn-panel="text: 挑戰其他關卡; bg: #d97706; border: #fde68a; fontSize: 42; w: 480; h: 180"></a-plane>
 
-        <a-plane class="clickable nav-btn" data-action="back" width="0.34" height="0.2" position="0 -0.18 0"
+        <a-plane id="btnLobby" class="clickable" width="0.5" height="0.2" position="0.56 -0.26 0.02"
                  material="shader: flat"
-                 cn-panel="text: ▼ 後退; bg: #0369a1; border: #bae6fd; fontSize: 48; w: 360; h: 210"></a-plane>
-
-        <a-plane class="clickable nav-btn" data-action="turnRight" width="0.34" height="0.2" position="0.38 -0.18 0"
-                 material="shader: flat"
-                 cn-panel="text: 右轉 ↻; bg: #0369a1; border: #bae6fd; fontSize: 48; w: 360; h: 210"></a-plane>
-
-        <!-- 快捷切換難度與音樂開關 -->
-        <a-plane class="clickable diff-btn" data-level="easy" width="0.26" height="0.14" position="-0.45 -0.38 0"
-                 material="shader: flat"
-                 cn-panel="text: 易; bg: #059669; border: #a7f3d0; fontSize: 44; w: 240; h: 140"></a-plane>
-
-        <a-plane class="clickable diff-btn" data-level="medium" width="0.26" height="0.14" position="-0.15 -0.38 0"
-                 material="shader: flat"
-                 cn-panel="text: 中; bg: #d97706; border: #fde68a; fontSize: 44; w: 240; h: 140"></a-plane>
-
-        <a-plane class="clickable diff-btn" data-level="hard" width="0.26" height="0.14" position="0.15 -0.38 0"
-                 material="shader: flat"
-                 cn-panel="text: 難; bg: #dc2626; border: #fecaca; fontSize: 44; w: 240; h: 140"></a-plane>
-
-        <a-plane id="musicBtn" class="clickable" width="0.32" height="0.14" position="0.46 -0.38 0"
-                 material="shader: flat"
-                 cn-panel="text: 音樂：開; bg: #4f46e5; border: #c7d2fe; fontSize: 40; w: 300; h: 140"></a-plane>
+                 cn-panel="text: 返回大廳; bg: #2563eb; border: #bfdbfe; fontSize: 44; w: 440; h: 180"></a-plane>
       </a-entity>
-
-      <!-- 通關祝賀看板（出現在玩家正前方 1.65 公尺） -->
-      <a-plane id="winBoard" visible="false" width="1.75" height="0.9" position="0 1.55 -1.65"
-               material="shader: flat"
-               cn-panel="text: 恭喜抵達終點水晶！; bg: #064e3b; border: #34d399; fontSize: 42; w: 1100; h: 560"></a-plane>
     </a-entity>
   </a-scene>
 
