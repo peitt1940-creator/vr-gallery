@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>立體光影迷宮 - WebXR</title>
+  <title>第一人稱立體迷宮 - WebXR</title>
   <script src="https://aframe.io/releases/1.8.0/aframe.min.js"></script>
   <script>
     // ==========================================
@@ -52,14 +52,13 @@
     });
 
     // ==========================================
-    // Web Audio API 輕音樂與音效系統
+    // Web Audio API 輕音樂與腳步音效
     // ==========================================
     var SoundSystem = {
       ctx: null,
       bgmTimer: null,
       isMuted: false,
       noteIndex: 0,
-      // 療癒五聲音階旋律頻率 (Hz)
       melody: [
         261.63, 329.63, 392.00, 493.88, 523.25, 493.88, 392.00, 329.63,
         293.66, 349.23, 440.00, 523.25, 587.33, 523.25, 440.00, 349.23
@@ -67,13 +66,9 @@
       init: function () {
         if (!this.ctx) {
           var AudioContext = window.AudioContext || window.webkitAudioContext;
-          if (AudioContext) {
-            this.ctx = new AudioContext();
-          }
+          if (AudioContext) this.ctx = new AudioContext();
         }
-        if (this.ctx && this.ctx.state === 'suspended') {
-          this.ctx.resume();
-        }
+        if (this.ctx && this.ctx.state === 'suspended') this.ctx.resume();
       },
       startBGM: function () {
         this.init();
@@ -88,17 +83,15 @@
           osc.type = 'sine';
           var freq = self.melody[self.noteIndex % self.melody.length];
           osc.frequency.setValueAtTime(freq, now);
-
           gain.gain.setValueAtTime(0.001, now);
-          gain.gain.exponentialRampToValueAtTime(0.045, now + 0.12);
+          gain.gain.exponentialRampToValueAtTime(0.04, now + 0.12);
           gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.95);
-
           osc.connect(gain);
           gain.connect(self.ctx.destination);
           osc.start(now);
           osc.stop(now + 1.0);
           self.noteIndex++;
-        }, 680);
+        }, 700);
       },
       toggleMute: function () {
         this.init();
@@ -113,14 +106,31 @@
         var osc = this.ctx.createOscillator();
         var gain = this.ctx.createGain();
         osc.type = 'triangle';
-        osc.frequency.setValueAtTime(440, now);
-        osc.frequency.exponentialRampToValueAtTime(660, now + 0.08);
+        osc.frequency.setValueAtTime(320, now);
+        osc.frequency.exponentialRampToValueAtTime(480, now + 0.08);
         gain.gain.setValueAtTime(0.08, now);
         gain.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
         osc.connect(gain);
         gain.connect(this.ctx.destination);
         osc.start(now);
         osc.stop(now + 0.13);
+      },
+      playTurn: function () {
+        if (this.isMuted) return;
+        this.init();
+        if (!this.ctx) return;
+        var now = this.ctx.currentTime;
+        var osc = this.ctx.createOscillator();
+        var gain = this.ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(520, now);
+        osc.frequency.exponentialRampToValueAtTime(420, now + 0.06);
+        gain.gain.setValueAtTime(0.05, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.08);
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.09);
       },
       playBump: function () {
         if (this.isMuted) return;
@@ -130,8 +140,8 @@
         var osc = this.ctx.createOscillator();
         var gain = this.ctx.createGain();
         osc.type = 'sawtooth';
-        osc.frequency.setValueAtTime(140, now);
-        osc.frequency.exponentialRampToValueAtTime(75, now + 0.14);
+        osc.frequency.setValueAtTime(130, now);
+        osc.frequency.exponentialRampToValueAtTime(70, now + 0.14);
         gain.gain.setValueAtTime(0.07, now);
         gain.gain.exponentialRampToValueAtTime(0.001, now + 0.15);
         osc.connect(gain);
@@ -162,91 +172,56 @@
     };
 
     // ==========================================
-    // 中文 Canvas 文字貼圖工具
+    // 中文 Canvas 貼圖元件
     // ==========================================
-    function createTextTexture(lines, opts) {
-      opts = opts || {};
-      var w = opts.width || 1024;
-      var h = opts.height || 512;
-      var bg = opts.bg || '#1e293b';
-      var border = opts.border || '#38bdf8';
-      var color = opts.color || '#f8fafc';
-      var fontSize = opts.fontSize || 44;
-
-      var c = document.createElement('canvas');
-      c.width = w;
-      c.height = h;
-      var g = c.getContext('2d');
-
-      // 背景與圓角框
-      g.fillStyle = bg;
-      g.fillRect(0, 0, w, h);
-
-      if (border) {
-        g.strokeStyle = border;
-        g.lineWidth = 10;
-        g.strokeRect(12, 12, w - 24, h - 24);
-      }
-
-      g.fillStyle = color;
-      g.textAlign = 'center';
-      g.textBaseline = 'middle';
-
-      var totalLines = lines.length;
-      var lineHeight = fontSize * 1.38;
-      var startY = (h - (totalLines - 1) * lineHeight) / 2;
-
-      for (var i = 0; i < totalLines; i++) {
-        var item = lines[i];
-        var text = typeof item === 'string' ? item : item.text;
-        var fSize = (typeof item === 'object' && item.size) ? item.size : fontSize;
-        var fColor = (typeof item === 'object' && item.color) ? item.color : color;
-        g.font = 'bold ' + fSize + 'px "Microsoft JhengHei", "PingFang TC", sans-serif';
-        g.fillStyle = fColor;
-        g.fillText(text, w / 2, startY + i * lineHeight);
-      }
-
-      var tex = new THREE.CanvasTexture(c);
-      tex.needsUpdate = true;
-      return tex;
-    }
-
-    // 貼圖元件
     AFRAME.registerComponent('cn-panel', {
       schema: {
         text: { type: 'string', default: '' },
         bg: { type: 'string', default: '#1e293b' },
         border: { type: 'string', default: '#38bdf8' },
         color: { type: 'string', default: '#ffffff' },
-        fontSize: { type: 'number', default: 56 },
+        fontSize: { type: 'number', default: 52 },
         w: { type: 'number', default: 512 },
         h: { type: 'number', default: 256 }
       },
-      init: function () {
-        this.updateTex();
-      },
-      update: function () {
-        this.updateTex();
-      },
+      init: function () { this.updateTex(); },
+      update: function () { this.updateTex(); },
       updateTex: function () {
         var d = this.data;
         var lines = d.text.split('|');
-        this.tex = createTextTexture(lines, {
-          width: d.w,
-          height: d.h,
-          bg: d.bg,
-          border: d.border,
-          color: d.color,
-          fontSize: d.fontSize
-        });
+        var c = document.createElement('canvas');
+        c.width = d.w;
+        c.height = d.h;
+        var g = c.getContext('2d');
+
+        g.fillStyle = d.bg;
+        g.fillRect(0, 0, d.w, d.h);
+
+        if (d.border) {
+          g.strokeStyle = d.border;
+          g.lineWidth = 10;
+          g.strokeRect(10, 10, d.w - 20, d.h - 20);
+        }
+
+        g.fillStyle = d.color;
+        g.textAlign = 'center';
+        g.textBaseline = 'middle';
+
+        var lineHeight = d.fontSize * 1.4;
+        var startY = (d.h - (lines.length - 1) * lineHeight) / 2;
+
+        for (var i = 0; i < lines.length; i++) {
+          g.font = 'bold ' + d.fontSize + 'px "Microsoft JhengHei", "PingFang TC", sans-serif';
+          g.fillText(lines[i], d.w / 2, startY + i * lineHeight);
+        }
+
+        this.tex = new THREE.CanvasTexture(c);
+        this.tex.needsUpdate = true;
         this.apply();
       },
       apply: function () {
         var mesh = this.el.getObject3D('mesh');
-        if (!mesh) {
-          setTimeout(this.apply.bind(this), 40);
-          return;
-        }
+        if (!mesh) { setTimeout(this.apply.bind(this), 40); return; }
         mesh.material.map = this.tex;
         mesh.material.color.set('#ffffff');
         mesh.material.needsUpdate = true;
@@ -254,31 +229,38 @@
     });
 
     // ==========================================
-    // 立體走迷宮核心遊戲邏輯
+    // 第一人稱立體走迷宮核心系統
     // ==========================================
-    AFRAME.registerComponent('maze-game', {
+    AFRAME.registerComponent('fp-maze-game', {
       init: function () {
-        this.difficulty = 'easy'; // easy, medium, hard
+        this.difficulty = 'easy';
         this.gridSize = 5;
+        this.cellSize = 2.6; // 每格通道寬 2.6 公尺，玩家置身其中
+        this.wallHeight = 2.8;
         this.maze = [];
         this.playerPos = { r: 0, c: 0 };
         this.goalPos = { r: 4, c: 4 };
+        // 面向方向：0=北(-Z), 1=東(+X), 2=南(+Z), 3=西(-X)
+        this.facing = 0;
+        this.rigYaw = 0;
         this.steps = 0;
         this.isPlaying = false;
         this.isWon = false;
 
-        this.boardContainer = document.getElementById('mazeBoard');
+        this.cameraRig = document.getElementById('cameraRig');
+        this.mazeWorld = document.getElementById('mazeWorld');
         this.introBoard = document.getElementById('introBoard');
-        this.hudBoard = document.getElementById('hudBoard');
         this.winBoard = document.getElementById('winBoard');
+        this.statusPanel = document.getElementById('statusPanel');
         this.musicBtn = document.getElementById('musicBtn');
+        this.navPad = document.getElementById('navPad');
 
         this.bindEvents();
-        this.updateHUD();
+        this.updateStatusPanel();
       },
 
       getStorageKey: function (diff) {
-        return 'vrg_' + location.pathname + '_best_' + diff;
+        return 'vrg_' + location.pathname + '_fp_best_' + diff;
       },
 
       getBestSteps: function (diff) {
@@ -297,9 +279,7 @@
             localStorage.setItem(this.getStorageKey(diff), String(steps));
             return true;
           }
-        } catch (e) {
-          // 忽略 storage 錯誤
-        }
+        } catch (e) {}
         return false;
       },
 
@@ -307,23 +287,23 @@
         var self = this;
 
         // 難度選擇按鈕
-        var diffBtns = document.querySelectorAll('.diff-btn');
-        diffBtns.forEach(function (btn) {
+        document.querySelectorAll('.diff-btn').forEach(function (btn) {
           btn.addEventListener('click', function () {
             SoundSystem.startBGM();
             SoundSystem.playStep();
-            var level = btn.getAttribute('data-level');
-            self.startGame(level);
+            self.startGame(btn.getAttribute('data-level'));
           });
         });
 
-        // 方向控制按鈕
-        var dirBtns = document.querySelectorAll('.dir-btn');
-        dirBtns.forEach(function (btn) {
+        // 移動與轉向控制按鈕
+        document.querySelectorAll('.nav-btn').forEach(function (btn) {
           btn.addEventListener('click', function () {
             SoundSystem.startBGM();
-            var dir = btn.getAttribute('data-dir');
-            self.moveByDir(dir);
+            var act = btn.getAttribute('data-action');
+            if (act === 'forward') self.moveForward();
+            else if (act === 'back') self.moveBackward();
+            else if (act === 'turnLeft') self.turn(-1);
+            else if (act === 'turnRight') self.turn(1);
           });
         });
 
@@ -332,17 +312,17 @@
           this.musicBtn.addEventListener('click', function () {
             var muted = SoundSystem.toggleMute();
             if (!muted) SoundSystem.startBGM();
-            self.musicBtn.setAttribute('cn-panel', 'text', muted ? '音樂：關閉' : '音樂：開啟');
+            self.musicBtn.setAttribute('cn-panel', 'text', muted ? '音樂：關' : '音樂：開');
           });
         }
 
-        // 支援鍵盤方向鍵方便電腦測試
+        // 鍵盤操作支援
         window.addEventListener('keydown', function (e) {
           if (!self.isPlaying || self.isWon) return;
-          if (e.key === 'ArrowUp' || e.key === 'w' || e.key === 'W') self.moveByDir('up');
-          if (e.key === 'ArrowDown' || e.key === 's' || e.key === 'S') self.moveByDir('down');
-          if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') self.moveByDir('left');
-          if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') self.moveByDir('right');
+          if (e.key === 'ArrowUp' || e.key === 'w' || e.key === 'W') self.moveForward();
+          else if (e.key === 'ArrowDown' || e.key === 's' || e.key === 'S') self.moveBackward();
+          else if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') self.turn(-1);
+          else if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') self.turn(1);
         });
       },
 
@@ -358,16 +338,30 @@
 
         this.introBoard.setAttribute('visible', 'false');
         this.winBoard.setAttribute('visible', 'false');
+        this.navPad.setAttribute('visible', 'true');
 
         this.generateMaze(this.gridSize);
-        this.playerPos = { r: 0, c: 0 };
-        this.goalPos = { r: this.gridSize - 1, c: this.gridSize - 1 };
 
-        this.renderMaze();
-        this.updateHUD();
+        // 起點設在左下角 (r = size - 1, c = 0)，終點設在右上角 (r = 0, c = size - 1)
+        this.playerPos = { r: this.gridSize - 1, c: 0 };
+        this.goalPos = { r: 0, c: this.gridSize - 1 };
+
+        // 根據起點開口自動調整初始面向
+        var startCell = this.maze[this.playerPos.r][this.playerPos.c];
+        if (!startCell.walls.top) {
+          this.facing = 0;
+          this.rigYaw = 0;
+        } else {
+          this.facing = 1;
+          this.rigYaw = -90;
+        }
+
+        this.buildMazeWorld();
+        this.syncPlayerTransform(false);
+        this.updateStatusPanel();
       },
 
-      // 使用深度優先回溯演算法生成保證有解的迷宮
+      // 深度優先演算法生成迷宮
       generateMaze: function (size) {
         var grid = [];
         for (var r = 0; r < size; r++) {
@@ -384,14 +378,13 @@
         }
 
         var stack = [];
-        var current = grid[0][0];
+        var current = grid[size - 1][0];
         current.visited = true;
         stack.push(current);
 
         while (stack.length > 0) {
           current = stack[stack.length - 1];
           var neighbors = [];
-
           var r = current.r;
           var c = current.c;
 
@@ -401,152 +394,100 @@
           if (c > 0 && !grid[r][c - 1].visited) neighbors.push({ cell: grid[r][c - 1], dir: 'left' });
 
           if (neighbors.length > 0) {
-            var nextObj = neighbors[Math.floor(Math.random() * neighbors.length)];
-            var next = nextObj.cell;
-
-            if (nextObj.dir === 'top') {
-              current.walls.top = false;
-              next.walls.bottom = false;
-            } else if (nextObj.dir === 'right') {
-              current.walls.right = false;
-              next.walls.left = false;
-            } else if (nextObj.dir === 'bottom') {
-              current.walls.bottom = false;
-              next.walls.top = false;
-            } else if (nextObj.dir === 'left') {
-              current.walls.left = false;
-              next.walls.right = false;
-            }
-
+            var pick = neighbors[Math.floor(Math.random() * neighbors.length)];
+            var next = pick.cell;
+            if (pick.dir === 'top') { current.walls.top = false; next.walls.bottom = false; }
+            else if (pick.dir === 'right') { current.walls.right = false; next.walls.left = false; }
+            else if (pick.dir === 'bottom') { current.walls.bottom = false; next.walls.top = false; }
+            else if (pick.dir === 'left') { current.walls.left = false; next.walls.right = false; }
             next.visited = true;
             stack.push(next);
           } else {
             stack.pop();
           }
         }
-
         this.maze = grid;
       },
 
-      renderMaze: function () {
-        // 清空舊迷宮物件
-        while (this.boardContainer.firstChild) {
-          this.boardContainer.removeChild(this.boardContainer.firstChild);
+      // 建造真實比例的第一人稱 3D 迷宮走廊
+      buildMazeWorld: function () {
+        while (this.mazeWorld.firstChild) {
+          this.mazeWorld.removeChild(this.mazeWorld.firstChild);
         }
 
         var size = this.gridSize;
-        var boardSpan = 1.65; // 整個迷宮底座寬度(公尺)
-        var cellSize = boardSpan / size;
-        var offset = (boardSpan - cellSize) / 2;
-        var wallHeight = 0.14;
-        var wallThick = Math.max(0.022, cellSize * 0.12);
-
-        // 迷宮外框底板
-        var base = document.createElement('a-box');
-        base.setAttribute('width', boardSpan + 0.14);
-        base.setAttribute('height', 0.06);
-        base.setAttribute('depth', boardSpan + 0.14);
-        base.setAttribute('position', '0 -0.04 0');
-        base.setAttribute('color', '#0f172a');
-        this.boardContainer.appendChild(base);
-
-        // 裝飾發光外框
-        var rim = document.createElement('a-box');
-        rim.setAttribute('width', boardSpan + 0.18);
-        rim.setAttribute('height', 0.03);
-        rim.setAttribute('depth', boardSpan + 0.18);
-        rim.setAttribute('position', '0 -0.055 0');
-        rim.setAttribute('color', '#38bdf8');
-        this.boardContainer.appendChild(rim);
-
+        var cs = this.cellSize;
+        var wh = this.wallHeight;
+        var wt = 0.22; // 牆壁厚度
         var self = this;
 
         for (var r = 0; r < size; r++) {
           for (var c = 0; c < size; c++) {
-            var x = c * cellSize - offset;
-            var z = r * cellSize - offset;
+            var x = c * cs;
+            var z = r * cs;
             var cell = this.maze[r][c];
 
-            // 地板格子（可點擊相鄰格直接移動！）
-            var tile = document.createElement('a-box');
-            tile.setAttribute('width', cellSize * 0.94);
-            tile.setAttribute('height', 0.02);
-            tile.setAttribute('depth', cellSize * 0.94);
-            tile.setAttribute('position', x + ' 0 ' + z);
-            tile.setAttribute('class', 'clickable');
+            // 地板磁磚（玩家可點擊前方通道地板直接前進）
+            var floor = document.createElement('a-plane');
+            floor.setAttribute('rotation', '-90 0 0');
+            floor.setAttribute('width', cs - 0.04);
+            floor.setAttribute('height', cs - 0.04);
+            floor.setAttribute('position', x + ' 0.01 ' + z);
+            floor.setAttribute('class', 'clickable');
 
-            if (r === 0 && c === 0) {
-              tile.setAttribute('color', '#1d4ed8');
-            } else if (r === size - 1 && c === size - 1) {
-              tile.setAttribute('color', '#047857');
+            if (r === this.goalPos.r && c === this.goalPos.c) {
+              floor.setAttribute('color', '#065f46');
+            } else if (r === size - 1 && c === 0) {
+              floor.setAttribute('color', '#1e3a8a');
             } else {
-              tile.setAttribute('color', (r + c) % 2 === 0 ? '#1e293b' : '#263349');
+              floor.setAttribute('color', (r + c) % 2 === 0 ? '#1e293b' : '#263449');
             }
 
-            (function (targetR, targetC) {
-              tile.addEventListener('click', function () {
+            (function (tr, tc) {
+              floor.addEventListener('click', function () {
                 SoundSystem.startBGM();
-                self.tryMoveTo(targetR, targetC);
+                self.handleFloorClick(tr, tc);
               });
             })(r, c);
 
-            this.boardContainer.appendChild(tile);
+            this.mazeWorld.appendChild(floor);
 
-            // 牆壁生成（上、左，以及最下排的下牆、最右排的右牆）
+            // 建造牆壁
             if (cell.walls.top) {
-              this.createWall(x, z - cellSize / 2, cellSize + wallThick, wallHeight, wallThick);
+              this.createWall(x, z - cs / 2, cs + wt, wh, wt);
             }
             if (cell.walls.left) {
-              this.createWall(x - cellSize / 2, z, wallThick, wallHeight, cellSize + wallThick);
+              this.createWall(x - cs / 2, z, wt, wh, cs + wt);
             }
             if (r === size - 1 && cell.walls.bottom) {
-              this.createWall(x, z + cellSize / 2, cellSize + wallThick, wallHeight, wallThick);
+              this.createWall(x, z + cs / 2, cs + wt, wh, wt);
             }
             if (c === size - 1 && cell.walls.right) {
-              this.createWall(x + cellSize / 2, z, wallThick, wallHeight, cellSize + wallThick);
+              this.createWall(x + cs / 2, z, wt, wh, cs + wt);
             }
           }
         }
 
-        // 終點水晶塔
-        var gx = this.goalPos.c * cellSize - offset;
-        var gz = this.goalPos.r * cellSize - offset;
+        // 在終點處設置發光水晶柱作為目標指示
+        var gx = this.goalPos.c * cs;
+        var gz = this.goalPos.r * cs;
 
-        var goalRing = document.createElement('a-torus');
-        goalRing.setAttribute('radius', cellSize * 0.32);
-        goalRing.setAttribute('radius-tubular', 0.012);
-        goalRing.setAttribute('rotation', '90 0 0');
+        var goalRing = document.createElement('a-ring');
+        goalRing.setAttribute('rotation', '-90 0 0');
+        goalRing.setAttribute('radius-inner', 0.55);
+        goalRing.setAttribute('radius-outer', 0.72);
         goalRing.setAttribute('position', gx + ' 0.03 ' + gz);
         goalRing.setAttribute('color', '#34d399');
-        this.boardContainer.appendChild(goalRing);
+        this.mazeWorld.appendChild(goalRing);
 
         var goalCrystal = document.createElement('a-cone');
-        goalCrystal.setAttribute('radius-bottom', cellSize * 0.24);
-        goalCrystal.setAttribute('radius-top', 0.01);
-        goalCrystal.setAttribute('height', cellSize * 0.65);
-        goalCrystal.setAttribute('position', gx + ' ' + (cellSize * 0.38) + ' ' + gz);
+        goalCrystal.setAttribute('radius-bottom', 0.35);
+        goalCrystal.setAttribute('radius-top', 0.02);
+        goalCrystal.setAttribute('height', 1.1);
+        goalCrystal.setAttribute('position', gx + ' 1.35 ' + gz);
         goalCrystal.setAttribute('color', '#10b981');
-        goalCrystal.setAttribute('animation', 'property: rotation; to: 0 360 0; loop: true; dur: 3500; easing: linear');
-        this.boardContainer.appendChild(goalCrystal);
-
-        // 玩家光球角色
-        this.playerEntity = document.createElement('a-entity');
-        var body = document.createElement('a-sphere');
-        body.setAttribute('radius', cellSize * 0.28);
-        body.setAttribute('color', '#fbbf24');
-        body.setAttribute('position', '0 ' + (cellSize * 0.3) + ' 0');
-        this.playerEntity.appendChild(body);
-
-        var halo = document.createElement('a-ring');
-        halo.setAttribute('radius-inner', cellSize * 0.3);
-        halo.setAttribute('radius-outer', cellSize * 0.38);
-        halo.setAttribute('rotation', '-90 0 0');
-        halo.setAttribute('position', '0 0.02 0');
-        halo.setAttribute('color', '#fde047');
-        this.playerEntity.appendChild(halo);
-
-        this.boardContainer.appendChild(this.playerEntity);
-        this.updatePlayerTransform(false);
+        goalCrystal.setAttribute('animation', 'property: rotation; to: 0 360 0; loop: true; dur: 4000; easing: linear');
+        this.mazeWorld.appendChild(goalCrystal);
       },
 
       createWall: function (x, z, w, h, d) {
@@ -555,74 +496,120 @@
         wall.setAttribute('width', w);
         wall.setAttribute('height', h);
         wall.setAttribute('depth', d);
-        wall.setAttribute('color', '#60a5fa');
-        this.boardContainer.appendChild(wall);
+        wall.setAttribute('color', '#3b82f6');
+        this.mazeWorld.appendChild(wall);
+
+        // 牆頂導引光條，提升立體空間感與通道辨識度
+        var trim = document.createElement('a-box');
+        trim.setAttribute('position', x + ' ' + (h + 0.03) + ' ' + z);
+        trim.setAttribute('width', w);
+        trim.setAttribute('height', 0.06);
+        trim.setAttribute('depth', d);
+        trim.setAttribute('color', '#93c5fd');
+        this.mazeWorld.appendChild(trim);
       },
 
-      updatePlayerTransform: function (animate) {
-        if (!this.playerEntity) return;
-        var size = this.gridSize;
-        var boardSpan = 1.65;
-        var cellSize = boardSpan / size;
-        var offset = (boardSpan - cellSize) / 2;
-
-        var tx = this.playerPos.c * cellSize - offset;
-        var tz = this.playerPos.r * cellSize - offset;
-
-        if (animate) {
-          this.playerEntity.setAttribute('animation', {
-            property: 'position',
-            to: tx + ' 0 ' + tz,
-            dur: 140,
-            easing: 'easeOutQuad'
-          });
-        } else {
-          this.playerEntity.removeAttribute('animation');
-          this.playerEntity.setAttribute('position', tx + ' 0 ' + tz);
-        }
-      },
-
-      tryMoveTo: function (targetR, targetC) {
+      // 點擊相鄰地板格子可直接轉向並走過去
+      handleFloorClick: function (targetR, targetC) {
         if (!this.isPlaying || this.isWon) return;
         var dr = targetR - this.playerPos.r;
         var dc = targetC - this.playerPos.c;
         if (Math.abs(dr) + Math.abs(dc) !== 1) return;
 
-        if (dr === -1) this.moveByDir('up');
-        else if (dr === 1) this.moveByDir('down');
-        else if (dc === -1) this.moveByDir('left');
-        else if (dc === 1) this.moveByDir('right');
+        var targetFacing = this.facing;
+        if (dr === -1) targetFacing = 0;
+        else if (dc === 1) targetFacing = 1;
+        else if (dr === 1) targetFacing = 2;
+        else if (dc === -1) targetFacing = 3;
+
+        // 檢查該方向是否有牆
+        var cell = this.maze[this.playerPos.r][this.playerPos.c];
+        if ((targetFacing === 0 && cell.walls.top) ||
+            (targetFacing === 1 && cell.walls.right) ||
+            (targetFacing === 2 && cell.walls.bottom) ||
+            (targetFacing === 3 && cell.walls.left)) {
+          SoundSystem.playBump();
+          return;
+        }
+
+        // 平滑旋轉到該方向並前進一步
+        var diff = (targetFacing - this.facing + 4) % 4;
+        if (diff === 1) this.rigYaw -= 90;
+        else if (diff === 3) this.rigYaw += 90;
+        else if (diff === 2) this.rigYaw -= 180;
+        this.facing = targetFacing;
+
+        this.playerPos.r = targetR;
+        this.playerPos.c = targetC;
+        this.steps++;
+        SoundSystem.playStep();
+        this.syncPlayerTransform(true);
+        this.updateStatusPanel();
+        this.checkWin();
       },
 
-      moveByDir: function (dir) {
+      turn: function (dir) {
         if (!this.isPlaying || this.isWon) return;
+        this.facing = (this.facing + dir + 4) % 4;
+        this.rigYaw -= dir * 90;
+        SoundSystem.playTurn();
+        this.syncPlayerTransform(true);
+      },
+
+      moveForward: function () {
+        if (!this.isPlaying || this.isWon) return;
+        this.moveInDirection(this.facing);
+      },
+
+      moveBackward: function () {
+        if (!this.isPlaying || this.isWon) return;
+        this.moveInDirection((this.facing + 2) % 4);
+      },
+
+      moveInDirection: function (dir) {
         var r = this.playerPos.r;
         var c = this.playerPos.c;
         var cell = this.maze[r][c];
         var moved = false;
 
-        if (dir === 'up' && !cell.walls.top) {
-          this.playerPos.r--;
-          moved = true;
-        } else if (dir === 'down' && !cell.walls.bottom) {
-          this.playerPos.r++;
-          moved = true;
-        } else if (dir === 'left' && !cell.walls.left) {
-          this.playerPos.c--;
-          moved = true;
-        } else if (dir === 'right' && !cell.walls.right) {
-          this.playerPos.c++;
-          moved = true;
-        }
+        if (dir === 0 && !cell.walls.top) { this.playerPos.r--; moved = true; }
+        else if (dir === 1 && !cell.walls.right) { this.playerPos.c++; moved = true; }
+        else if (dir === 2 && !cell.walls.bottom) { this.playerPos.r++; moved = true; }
+        else if (dir === 3 && !cell.walls.left) { this.playerPos.c--; moved = true; }
 
         if (moved) {
           this.steps++;
           SoundSystem.playStep();
-          this.updatePlayerTransform(true);
-          this.updateHUD();
+          this.syncPlayerTransform(true);
+          this.updateStatusPanel();
           this.checkWin();
         } else {
           SoundSystem.playBump();
+        }
+      },
+
+      syncPlayerTransform: function (animate) {
+        var tx = this.playerPos.c * this.cellSize;
+        var tz = this.playerPos.r * this.cellSize;
+
+        if (animate) {
+          this.cameraRig.setAttribute('animation__pos', {
+            property: 'position',
+            to: tx + ' 0 ' + tz,
+            dur: 220,
+            easing: 'easeOutQuad'
+          });
+          this.cameraRig.setAttribute('animation__rot', {
+            property: 'rotation',
+            to: '0 ' + this.rigYaw + ' 0',
+            dur: 220,
+            easing: 'easeOutQuad'
+          });
+        } else {
+          this.cameraRig.removeAttribute('animation__pos');
+          this.cameraRig.removeAttribute('animation__rot');
+          this.cameraRig.setAttribute('position', tx + ' 0 ' + tz);
+          this.cameraRig.setAttribute('rotation', '0 ' + this.rigYaw + ' 0');
         }
       },
 
@@ -632,47 +619,34 @@
           SoundSystem.playWin();
           var isNewRecord = this.saveBestSteps(this.difficulty, this.steps);
           var diffLabel = this.difficulty === 'easy' ? '簡單 (5×5)' : (this.difficulty === 'medium' ? '中等 (7×7)' : '困難 (9×9)');
-          var recordMsg = isNewRecord ? '★ 刷新最佳紀錄！ ★' : '已抵達終點水晶！';
-          this.winBoard.setAttribute('cn-panel', 'text', '恭喜通關！|難度：' + diffLabel + '|總步數：' + this.steps + ' 步|' + recordMsg + '|點擊上方「易 / 中 / 難」再玩一局');
+          var recordMsg = isNewRecord ? '★ 刷新最佳紀錄！ ★' : '成功走出立體迷宮！';
+          this.winBoard.setAttribute('cn-panel', 'text', '恭喜抵達終點水晶！|難度：' + diffLabel + '|總步數：' + this.steps + ' 步|' + recordMsg + '|點擊下方「易 / 中 / 難」再挑戰一次');
           this.winBoard.setAttribute('visible', 'true');
-          this.updateHUD();
+          this.updateStatusPanel();
         }
       },
 
-      updateHUD: function () {
+      updateStatusPanel: function () {
         var diffName = this.difficulty === 'easy' ? '簡單 5×5' : (this.difficulty === 'medium' ? '中等 7×7' : '困難 9×9');
         var best = this.getBestSteps(this.difficulty);
-        var bestStr = best !== null ? best + ' 步' : '尚無紀錄';
-        var txt = '難度：' + diffName + ' ｜ 目前步數：' + this.steps + ' 步 ｜ 最佳紀錄：' + bestStr;
-        this.hudBoard.setAttribute('cn-panel', 'text', txt);
+        var bestStr = best !== null ? best + ' 步' : '無';
+        var txt = '難度：' + diffName + ' ｜ 步數：' + this.steps + ' ｜ 最佳：' + bestStr;
+        this.statusPanel.setAttribute('cn-panel', 'text', txt);
       }
     });
   </script>
 </head>
 <body>
-  <a-scene background="color: #090d16" maze-game>
-    <!-- 燈光與環境幾何裝飾 -->
-    <a-light type="ambient" color="#cbd5e1" intensity="0.75"></a-light>
-    <a-light type="directional" color="#ffffff" intensity="0.85" position="2 4 2"></a-light>
-    <a-light type="point" color="#38bdf8" intensity="0.6" position="0 2.2 -2.2"></a-light>
+  <a-scene background="color: #0b1120" fp-maze-game>
+    <!-- 基礎場景照明 -->
+    <a-light type="ambient" color="#cbd5e1" intensity="0.8"></a-light>
+    <a-light type="directional" color="#ffffff" intensity="0.85" position="2 5 3"></a-light>
 
-    <!-- 地板與星光空間裝飾（純內建幾何形狀） -->
-    <a-plane rotation="-90 0 0" width="24" height="24" color="#0b1120" position="0 0 0"></a-plane>
-    <a-ring rotation="-90 0 0" radius-inner="2.8" radius-outer="2.9" color="#1e293b" position="0 0.01 0"></a-ring>
-    <a-ring rotation="-90 0 0" radius-inner="4.5" radius-outer="4.6" color="#1e293b" position="0 0.01 0"></a-ring>
+    <!-- 迷宮主地面 -->
+    <a-plane rotation="-90 0 0" width="40" height="40" color="#0f172a" position="0 0 0"></a-plane>
 
-    <!-- 背景漂浮幾何光球 -->
-    <a-sphere radius="0.18" color="#38bdf8" position="-3.2 2.4 -4.5" animation="property: position; to: -3.2 2.8 -4.5; dir: alternate; loop: true; dur: 2800"></a-sphere>
-    <a-torus radius="0.32" radius-tubular="0.03" color="#a855f7" position="3.4 2.6 -4.2" rotation="30 20 0" animation="property: rotation; to: 390 380 0; loop: true; dur: 8000; easing: linear"></a-torus>
-    <a-cone radius-bottom="0.22" radius-top="0.01" height="0.45" color="#34d399" position="0 3.4 -4.8" animation="property: rotation; to: 0 360 0; loop: true; dur: 6000; easing: linear"></a-cone>
-
-    <!-- 攝影機與射線點擊設定（支援平板手指點擊與滑鼠） -->
-    <a-entity id="cameraRig" position="0 0 0">
-      <a-camera position="0 1.6 0" cursor="rayOrigin: mouse" raycaster="objects: .clickable"></a-camera>
-      <!-- Meta Quest 雙手控制器射線 -->
-      <a-entity laser-controls="hand: right" raycaster="objects: .clickable"></a-entity>
-      <a-entity laser-controls="hand: left" raycaster="objects: .clickable"></a-entity>
-    </a-entity>
+    <!-- 動態生成的 3D 迷宮世界容器 -->
+    <a-entity id="mazeWorld"></a-entity>
 
     <!-- 【第二段】原封不動的 VR 遊戲選單 -->
     <a-entity id="vrMenu" vr-menu visible="false">
@@ -685,89 +659,79 @@
     </a-entity>
 
     <!-- ========================================== -->
-    <!-- 前方互動遊戲區（距離玩家 1.5 ~ 2.6 公尺內） -->
+    <!-- 第一人稱玩家平台（隨玩家在迷宮中移動與轉向） -->
     <!-- ========================================== -->
+    <a-entity id="cameraRig" position="0 0 0">
+      <a-camera position="0 1.6 0" cursor="rayOrigin: mouse" raycaster="objects: .clickable"></a-camera>
+      <a-entity laser-controls="hand: right" raycaster="objects: .clickable"></a-entity>
+      <a-entity laser-controls="hand: left" raycaster="objects: .clickable"></a-entity>
 
-    <!-- 1. 頂部狀態資訊看板 & 難度選擇列 -->
-    <a-entity position="0 2.15 -2.45">
-      <!-- 狀態資訊板 -->
-      <a-plane id="hudBoard" width="2.2" height="0.28" position="0 0.28 0"
-               material="shader: flat"
-               cn-panel="text: 請選擇下方難度開始遊戲; bg: #0f172a; border: #38bdf8; fontSize: 38; w: 1200; h: 160"></a-plane>
+      <!-- 開場說明板（放在玩家正前方 1.7 公尺） -->
+      <a-entity id="introBoard" position="0 1.55 -1.7">
+        <a-plane width="1.9" height="1.15" position="0 0 0"
+                 material="shader: flat"
+                 cn-panel="text: 【第一人稱立體迷宮】|玩法說明：|1. 點擊下方「簡單 / 中等 / 困難」進入迷宮|2. 點擊腳前「前進 / 轉向」按鈕或前方地板移動|3. 尋找綠色發光水晶柱即可通關|（開始後自動播放療癒輕音樂）; bg: #0f172a; border: #38bdf8; fontSize: 38; w: 1280; h: 760"></a-plane>
 
-      <!-- 難度按鈕列：易 / 中 / 難 / 音樂開關 -->
-      <a-plane class="clickable diff-btn" data-level="easy" width="0.46" height="0.2" position="-0.82 0 0"
-               material="shader: flat"
-               cn-panel="text: 簡單 5×5; bg: #059669; border: #a7f3d0; fontSize: 44; w: 400; h: 180"></a-plane>
+        <a-plane class="clickable diff-btn" data-level="easy" width="0.48" height="0.2" position="-0.56 -0.38 0.02"
+                 material="shader: flat"
+                 cn-panel="text: 簡單 (5×5); bg: #059669; border: #a7f3d0; fontSize: 44; w: 420; h: 180"></a-plane>
 
-      <a-plane class="clickable diff-btn" data-level="medium" width="0.46" height="0.2" position="-0.28 0 0"
-               material="shader: flat"
-               cn-panel="text: 中等 7×7; bg: #d97706; border: #fde68a; fontSize: 44; w: 400; h: 180"></a-plane>
+        <a-plane class="clickable diff-btn" data-level="medium" width="0.48" height="0.2" position="0 -0.38 0.02"
+                 material="shader: flat"
+                 cn-panel="text: 中等 (7×7); bg: #d97706; border: #fde68a; fontSize: 44; w: 420; h: 180"></a-plane>
 
-      <a-plane class="clickable diff-btn" data-level="hard" width="0.46" height="0.2" position="0.26 0 0"
-               material="shader: flat"
-               cn-panel="text: 困難 9×9; bg: #dc2626; border: #fecaca; fontSize: 44; w: 400; h: 180"></a-plane>
+        <a-plane class="clickable diff-btn" data-level="hard" width="0.48" height="0.2" position="0.56 -0.38 0.02"
+                 material="shader: flat"
+                 cn-panel="text: 困難 (9×9); bg: #dc2626; border: #fecaca; fontSize: 44; w: 420; h: 180"></a-plane>
+      </a-entity>
 
-      <a-plane id="musicBtn" class="clickable" width="0.52" height="0.2" position="0.82 0 0"
+      <!-- 隨身行動操作台（放在玩家前方 1.25 公尺、低頭不擋視線的位置） -->
+      <a-entity id="navPad" visible="false" position="0 0.72 -1.25" rotation="-38 0 0">
+        <!-- 狀態列 -->
+        <a-plane id="statusPanel" width="1.25" height="0.16" position="0 0.25 0"
+                 material="shader: flat"
+                 cn-panel="text: 難度：簡單 5×5 ｜ 步數：0 ｜ 最佳：無; bg: #0f172a; border: #38bdf8; fontSize: 36; w: 1000; h: 140"></a-plane>
+
+        <!-- 前進 / 後退 / 左轉 / 右轉 -->
+        <a-plane class="clickable nav-btn" data-action="forward" width="0.34" height="0.2" position="0 0.04 0"
+                 material="shader: flat"
+                 cn-panel="text: ▲ 前進; bg: #0284c7; border: #bae6fd; fontSize: 48; w: 360; h: 210"></a-plane>
+
+        <a-plane class="clickable nav-btn" data-action="turnLeft" width="0.34" height="0.2" position="-0.38 -0.18 0"
+                 material="shader: flat"
+                 cn-panel="text: ↺ 左轉; bg: #0369a1; border: #bae6fd; fontSize: 48; w: 360; h: 210"></a-plane>
+
+        <a-plane class="clickable nav-btn" data-action="back" width="0.34" height="0.2" position="0 -0.18 0"
+                 material="shader: flat"
+                 cn-panel="text: ▼ 後退; bg: #0369a1; border: #bae6fd; fontSize: 48; w: 360; h: 210"></a-plane>
+
+        <a-plane class="clickable nav-btn" data-action="turnRight" width="0.34" height="0.2" position="0.38 -0.18 0"
+                 material="shader: flat"
+                 cn-panel="text: 右轉 ↻; bg: #0369a1; border: #bae6fd; fontSize: 48; w: 360; h: 210"></a-plane>
+
+        <!-- 快捷切換難度與音樂開關 -->
+        <a-plane class="clickable diff-btn" data-level="easy" width="0.26" height="0.14" position="-0.45 -0.38 0"
+                 material="shader: flat"
+                 cn-panel="text: 易; bg: #059669; border: #a7f3d0; fontSize: 44; w: 240; h: 140"></a-plane>
+
+        <a-plane class="clickable diff-btn" data-level="medium" width="0.26" height="0.14" position="-0.15 -0.38 0"
+                 material="shader: flat"
+                 cn-panel="text: 中; bg: #d97706; border: #fde68a; fontSize: 44; w: 240; h: 140"></a-plane>
+
+        <a-plane class="clickable diff-btn" data-level="hard" width="0.26" height="0.14" position="0.15 -0.38 0"
+                 material="shader: flat"
+                 cn-panel="text: 難; bg: #dc2626; border: #fecaca; fontSize: 44; w: 240; h: 140"></a-plane>
+
+        <a-plane id="musicBtn" class="clickable" width="0.32" height="0.14" position="0.46 -0.38 0"
+                 material="shader: flat"
+                 cn-panel="text: 音樂：開; bg: #4f46e5; border: #c7d2fe; fontSize: 40; w: 300; h: 140"></a-plane>
+      </a-entity>
+
+      <!-- 通關祝賀看板（出現在玩家正前方 1.65 公尺） -->
+      <a-plane id="winBoard" visible="false" width="1.75" height="0.9" position="0 1.55 -1.65"
                material="shader: flat"
-               cn-panel="text: 音樂：開啟; bg: #4f46e5; border: #c7d2fe; fontSize: 42; w: 440; h: 180"></a-plane>
+               cn-panel="text: 恭喜抵達終點水晶！; bg: #064e3b; border: #34d399; fontSize: 42; w: 1100; h: 560"></a-plane>
     </a-entity>
-
-    <!-- 2. 傾斜立體迷宮遊戲盤（站著不動即可俯視全盤，距離約 2.1 公尺） -->
-    <a-entity id="mazeWrapper" position="0 1.25 -2.1" rotation="42 0 0">
-      <a-entity id="mazeBoard"></a-entity>
-    </a-entity>
-
-    <!-- 3. 方向控制面板（放在迷宮正前方偏下，距離約 1.55 公尺，輕鬆點擊） -->
-    <a-entity id="controlsPanel" position="0 0.62 -1.55" rotation="-30 0 0">
-      <!-- 底座 -->
-      <a-box width="1.15" height="0.04" depth="0.65" position="0 -0.02 0" color="#1e293b"></a-box>
-
-      <!-- 上 -->
-      <a-plane class="clickable dir-btn" data-dir="up" width="0.3" height="0.22" position="0 0.01 -0.16" rotation="-90 0 0"
-               material="shader: flat"
-               cn-panel="text: ▲ 前進; bg: #0284c7; border: #bae6fd; fontSize: 52; w: 360; h: 240"></a-plane>
-
-      <!-- 下 -->
-      <a-plane class="clickable dir-btn" data-dir="down" width="0.3" height="0.22" position="0 0.01 0.14" rotation="-90 0 0"
-               material="shader: flat"
-               cn-panel="text: ▼ 後退; bg: #0284c7; border: #bae6fd; fontSize: 52; w: 360; h: 240"></a-plane>
-
-      <!-- 左 -->
-      <a-plane class="clickable dir-btn" data-dir="left" width="0.3" height="0.22" position="-0.36 0.01 0.14" rotation="-90 0 0"
-               material="shader: flat"
-               cn-panel="text: ◀ 向左; bg: #0284c7; border: #bae6fd; fontSize: 52; w: 360; h: 240"></a-plane>
-
-      <!-- 右 -->
-      <a-plane class="clickable dir-btn" data-dir="right" width="0.3" height="0.22" position="0.36 0.01 0.14" rotation="-90 0 0"
-               material="shader: flat"
-               cn-panel="text: 向右 ▶; bg: #0284c7; border: #bae6fd; fontSize: 52; w: 360; h: 240"></a-plane>
-    </a-entity>
-
-    <!-- 4. 遊戲開場說明板（正前方 1.75 公尺，清楚展示名稱、玩法與難度按鈕） -->
-    <a-entity id="introBoard" position="0 1.48 -1.75">
-      <a-plane width="1.95" height="1.15" position="0 0 0"
-               material="shader: flat"
-               cn-panel="text: 【立體光影迷宮】|玩法說明：|1. 點擊下方「簡單 / 中等 / 困難」開始遊戲|2. 點擊方向鍵或直接點擊相鄰地板移動光球|3. 避開藍色光牆，抵達綠色水晶終點即可過關|（啟動後自動播放療癒輕音樂）; bg: #0f172a; border: #38bdf8; fontSize: 38; w: 1280; h: 760"></a-plane>
-
-      <!-- 說明板上的快速開始按鈕 -->
-      <a-plane class="clickable diff-btn" data-level="easy" width="0.48" height="0.22" position="-0.56 -0.38 0.02"
-               material="shader: flat"
-               cn-panel="text: 簡單 (5×5); bg: #059669; border: #a7f3d0; fontSize: 44; w: 420; h: 190"></a-plane>
-
-      <a-plane class="clickable diff-btn" data-level="medium" width="0.48" height="0.22" position="0 -0.38 0.02"
-               material="shader: flat"
-               cn-panel="text: 中等 (7×7); bg: #d97706; border: #fde68a; fontSize: 44; w: 420; h: 190"></a-plane>
-
-      <a-plane class="clickable diff-btn" data-level="hard" width="0.48" height="0.22" position="0.56 -0.38 0.02"
-               material="shader: flat"
-               cn-panel="text: 困難 (9×9); bg: #dc2626; border: #fecaca; fontSize: 44; w: 420; h: 190"></a-plane>
-    </a-entity>
-
-    <!-- 5. 過關祝賀看板 -->
-    <a-plane id="winBoard" visible="false" width="1.85" height="0.95" position="0 1.48 -1.7"
-             material="shader: flat"
-             cn-panel="text: 恭喜通關！; bg: #064e3b; border: #34d399; fontSize: 44; w: 1100; h: 560"></a-plane>
   </a-scene>
 
 <!-- vr-gallery:back -->
