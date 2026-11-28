@@ -167,16 +167,17 @@
       foundCount: 0,
       totalDiffs: 6,
       mistakes: 0,
-      stageYaw: 0
+      stageYaw: 0,
+      menuExpanded: true
     };
 
     function updateStatusBoard(hintMessage) {
       const board = document.querySelector('#status-board');
       if (!board) return;
       const isWin = window.SpotGame.foundCount >= window.SpotGame.totalDiffs;
-      const title = isWin ? '恭喜全數破關！空間觀察大師！' : '立體大家來找碴（請點選右邊展台的差異處）';
+      const title = isWin ? '恭喜全數破關！空間觀察大師！' : '立體大家來找碴（點選右邊展台的差異處）';
       const line1 = `已找出差異：${window.SpotGame.foundCount} / ${window.SpotGame.totalDiffs} 處 ｜ 誤點次數：${window.SpotGame.mistakes} 次`;
-      const line2 = hintMessage || '提示：轉動展台或移動位置，檢查側面與背面！';
+      const line2 = hintMessage || '提示：推搖桿走動，或抬頭 60° 開啟設定選單旋轉展台！';
 
       board.setAttribute('cn-panel', 'title', title);
       board.setAttribute('cn-panel', 'lines', `${line1}|${line2}`);
@@ -216,7 +217,6 @@
           window.SpotGame.foundCount += 1;
           updateStatusBoard(`答對了！${this.data.desc}`);
 
-          // 在該物件位置生成綠色成功標記光環
           const marker = document.createElement('a-torus');
           marker.setAttribute('radius', '0.26');
           marker.setAttribute('radius-tubular', '0.03');
@@ -243,7 +243,7 @@
       }
     });
 
-    // 控制展台旋轉按鈕（讓站著不動或平板玩家也能360度檢查側面與背面）
+    // 控制展台旋轉按鈕
     AFRAME.registerComponent('rotate-stages-btn', {
       schema: {
         deltaYaw: { type: 'number', default: 45 },
@@ -264,7 +264,7 @@
       }
     });
 
-    // 玩家位置移動按鈕（輔助平板操作）
+    // 玩家位置移動按鈕
     AFRAME.registerComponent('move-player-btn', {
       schema: {
         dx: { type: 'number', default: 0 },
@@ -287,15 +287,52 @@
       }
     });
 
-    // 關閉說明板
-    AFRAME.registerComponent('close-intro-btn', {
+    // 關閉／開啟玩法說明板
+    AFRAME.registerComponent('toggle-intro-btn', {
+      schema: {
+        show: { type: 'boolean', default: false }
+      },
       init: function () {
         this.el.addEventListener('click', () => {
           const board = document.querySelector('#intro-overlay');
-          if (board) {
-            board.setAttribute('visible', 'false');
-            const btn = board.querySelector('.clickable');
-            if (btn) btn.classList.remove('clickable');
+          if (!board) return;
+          board.setAttribute('visible', this.data.show ? 'true' : 'false');
+          const btn = board.querySelector('.intro-close-target');
+          if (btn) {
+            if (this.data.show) {
+              btn.classList.add('clickable');
+            } else {
+              btn.classList.remove('clickable');
+            }
+          }
+        });
+      }
+    });
+
+    // 展開／收合 抬頭 60 度設定選單
+    AFRAME.registerComponent('toggle-settings-menu', {
+      init: function () {
+        this.el.addEventListener('click', () => {
+          window.SpotGame.menuExpanded = !window.SpotGame.menuExpanded;
+          const body = document.querySelector('#sky-menu-body');
+          const labelPlane = document.querySelector('#sky-menu-toggle-label');
+          if (body) {
+            body.setAttribute('visible', window.SpotGame.menuExpanded ? 'true' : 'false');
+            const btns = body.querySelectorAll('.menu-btn-item');
+            btns.forEach((b) => {
+              if (window.SpotGame.menuExpanded) {
+                b.classList.add('clickable');
+              } else {
+                b.classList.remove('clickable');
+              }
+            });
+          }
+          if (labelPlane) {
+            labelPlane.setAttribute(
+              'cn-panel',
+              'lines',
+              window.SpotGame.menuExpanded ? '▲ 收合設定選單' : '▼ 展開設定選單'
+            );
           }
         });
       }
@@ -312,7 +349,6 @@
         const diff = this.data.isDiffVersion;
         const root = this.el;
 
-        // 輔助函式：建立零件（右側模型會自動區分「差異處」或「相同處」）
         const addPart = (tag, attrs, diffDesc = null) => {
           const el = document.createElement(tag);
           Object.keys(attrs).forEach((k) => el.setAttribute(k, attrs[k]));
@@ -352,14 +388,13 @@
           color: '#e2e8f0'
         });
 
-        // 塔頂圓頂艙
         addPart('a-sphere', {
           position: '0 1.45 0',
           radius: '0.46',
           color: '#3b82f6'
         });
 
-        // 【差異 1 - 正面高處】：天線頂端球體顏色不同（左黃 vs 右亮粉紅）
+        // 【差異 1 - 正面高處】：天線頂端球體顏色不同
         addPart('a-cylinder', {
           position: '0 2.0 0',
           radius: '0.04',
@@ -373,7 +408,7 @@
         }, diff ? '【第1處】塔頂信號燈顏色不同（黃變粉紅）！' : null);
 
         // --- C. 正面觀景窗與大門 ---
-        // 【差異 2 - 正面中央】：中央觀景圓窗形狀/大小變化（左標準藍窗 vs 右巨型金框太陽窗）
+        // 【差異 2 - 正面中央】：中央觀景圓窗大小與顏色變化
         addPart('a-cylinder', {
           position: '0 0.98 0.49',
           rotation: '90 0 0',
@@ -382,7 +417,6 @@
           color: diff ? '#f59e0b' : '#0ea5e9'
         }, diff ? '【第2處】正面觀景圓窗變大且變成金色！' : null);
 
-        // 正面大門
         addPart('a-box', {
           position: '0 0.45 0.49',
           width: '0.32',
@@ -391,7 +425,7 @@
           color: '#475569'
         });
 
-        // --- D. 左側機械臂與能量罐（需從左側或轉角度觀察） ---
+        // --- D. 左側機械臂與能量罐 ---
         addPart('a-box', {
           position: '-0.65 0.85 0',
           width: '0.38',
@@ -400,7 +434,7 @@
           color: '#64748b'
         });
 
-        // 【差異 3 - 左側面】：左側能量柱的數量/高度不同（左矮綠罐 vs 右高紫罐）
+        // 【差異 3 - 左側面】：左側能量柱高度與顏色不同
         addPart('a-cylinder', {
           position: diff ? '-0.72 1.25 0' : '-0.72 1.12 0',
           radius: '0.14',
@@ -408,7 +442,7 @@
           color: diff ? '#a855f7' : '#10b981'
         }, diff ? '【第3處】左側能量柱變高且變成紫色！' : null);
 
-        // --- E. 右側雷達與懸浮衛星（需從右側或轉角度觀察） ---
+        // --- E. 右側雷達與懸浮衛星 ---
         addPart('a-cylinder', {
           position: '0.62 0.75 0',
           rotation: '0 0 -90',
@@ -417,7 +451,7 @@
           color: '#94a3b8'
         });
 
-        // 【差異 4 - 右側面】：右側雷達天線角度與造型（左圓錐朝上 vs 右方塊斜傾）
+        // 【差異 4 - 右側面】：右側雷達造型不同
         if (!diff) {
           addPart('a-cone', {
             position: '0.82 0.95 0',
@@ -437,8 +471,7 @@
           }, '【第4處】右側雷達由橘色圓錐變成了青色方塊！');
         }
 
-        // --- F. 背面推進器與神秘背包（必須轉動展台或走到背面才看得到！） ---
-        // 左側推進噴嘴（兩邊相同）
+        // --- F. 背面推進器與懸浮能量環 ---
         addPart('a-cone', {
           position: '-0.25 0.65 -0.58',
           rotation: '-90 0 0',
@@ -458,7 +491,7 @@
           color: diff ? '#eab308' : '#ef4444'
         }, diff ? '【第5處】背面的右側推進器變大且變成黃金色！' : null);
 
-        // 【差異 6 - 背面高處懸浮環】：背面多了一個懸浮能量環或位置偏移
+        // 【差異 6 - 背面高處懸浮環】：背面圓環高度與顏色改變
         addPart('a-torus', {
           position: diff ? '0 1.45 -0.68' : '0 1.15 -0.58',
           radius: '0.22',
@@ -466,7 +499,7 @@
           color: diff ? '#22c55e' : '#f8fafc'
         }, diff ? '【第6處】背面的圓環升高且變成亮綠色！' : null);
 
-        // --- G. 前方平台小積木機器人裝飾（相同干擾項） ---
+        // --- G. 前方平台裝飾 ---
         addPart('a-box', {
           position: '-0.48 0.35 0.65',
           width: '0.22',
@@ -486,9 +519,9 @@
 <body>
   <a-scene background="color: #0b1120" renderer="antialias: true">
     <!-- 環境光源 -->
-    <a-light type="ambient" color="#ffffff" intensity="0.8"></a-light>
+    <a-light type="ambient" color="#ffffff" intensity="0.82"></a-light>
     <a-light type="directional" position="2 6 4" color="#fef08a" intensity="0.85"></a-light>
-    <a-light type="point" position="0 3 -2.5" color="#38bdf8" intensity="0.7" distance="12"></a-light>
+    <a-light type="point" position="0 3 -2.5" color="#38bdf8" intensity="0.75" distance="12"></a-light>
 
     <!-- 空間背景與展館地板 -->
     <a-sky color="#0f172a"></a-sky>
@@ -501,15 +534,99 @@
       <a-camera id="main-camera" position="0 1.6 0" cursor="rayOrigin: mouse" raycaster="objects: .clickable"></a-camera>
       <a-entity laser-controls="hand: left" raycaster="objects: .clickable; lineColor: #38bdf8" thumbstick-locomotion="speed: 2.4"></a-entity>
       <a-entity laser-controls="hand: right" raycaster="objects: .clickable; lineColor: #f43f5e" thumbstick-locomotion="speed: 2.4"></a-entity>
+
+      <!-- ==========================================
+           玩家「向前上方抬頭 60 度」專屬設定選單
+           （跟隨玩家移動，懸浮於前方 1.35m、高 3.45m，向下傾斜 55° 正對視線，完全不遮擋下方遊戲畫面！）
+           ========================================== -->
+      <a-entity id="overhead-settings-menu" position="0 3.45 -1.35" rotation="55 0 0">
+        <!-- 頂部收合／展開切換橫條 -->
+        <a-box class="clickable" toggle-settings-menu position="0 0.46 0" width="1.85" height="0.16" depth="0.06" color="#1e293b">
+          <a-plane id="sky-menu-toggle-label" position="0 0 0.035" width="1.8" height="0.14"
+            cn-panel="lines: ▲ 收合設定選單; bg: #0f172a; border: #fde047; borderWidth: 6; width: 760; height: 120; fontSize: 44">
+          </a-plane>
+        </a-box>
+
+        <!-- 設定面板主體（完全正面朝向抬頭的玩家） -->
+        <a-entity id="sky-menu-body" position="0 0 0">
+          <!-- 半透明感背板 -->
+          <a-box width="1.95" height="0.72" depth="0.04" color="#0f172a"></a-box>
+
+          <!-- 左區：展台角度旋轉設定 -->
+          <a-plane position="-0.48 0.25 0.025" width="0.86" height="0.13"
+            cn-panel="lines: 【展台視角旋轉】; bg: #1e1b4b; border: #a855f7; borderWidth: 4; width: 420; height: 100; fontSize: 40">
+          </a-plane>
+
+          <a-box class="clickable menu-btn-item" rotate-stages-btn="deltaYaw: -45" position="-0.70 0.06 0.04" width="0.41" height="0.18" depth="0.05" color="#7c3aed">
+            <a-plane position="0 0 0.03" width="0.39" height="0.16"
+              cn-panel="lines: 左轉 45°; bg: #6d28d9; border: #ffffff; borderWidth: 6; width: 320; height: 140; fontSize: 46">
+            </a-plane>
+          </a-box>
+
+          <a-box class="clickable menu-btn-item" rotate-stages-btn="deltaYaw: 45" position="-0.26 0.06 0.04" width="0.41" height="0.18" depth="0.05" color="#7c3aed">
+            <a-plane position="0 0 0.03" width="0.39" height="0.16"
+              cn-panel="lines: 右轉 45°; bg: #6d28d9; border: #ffffff; borderWidth: 6; width: 320; height: 140; fontSize: 46">
+            </a-plane>
+          </a-box>
+
+          <a-box class="clickable menu-btn-item" rotate-stages-btn="reset: true" position="-0.48 -0.17 0.04" width="0.85" height="0.17" depth="0.05" color="#d97706">
+            <a-plane position="0 0 0.03" width="0.82" height="0.15"
+              cn-panel="lines: 展台轉回正面; bg: #b45309; border: #ffffff; borderWidth: 6; width: 460; height: 130; fontSize: 44">
+            </a-plane>
+          </a-box>
+
+          <!-- 右區：位置移動與說明設定 -->
+          <a-plane position="0.48 0.25 0.025" width="0.86" height="0.13"
+            cn-panel="lines: 【位置移動與說明】; bg: #1e1b4b; border: #38bdf8; borderWidth: 4; width: 420; height: 100; fontSize: 40">
+          </a-plane>
+
+          <a-box class="clickable menu-btn-item" move-player-btn="dx: 0; dz: -0.55" position="0.48 0.08 0.04" width="0.26" height="0.14" depth="0.05" color="#0284c7">
+            <a-plane position="0 0 0.03" width="0.24" height="0.12"
+              cn-panel="lines: 靠近; bg: #0369a1; border: #ffffff; borderWidth: 5; width: 240; height: 130; fontSize: 52">
+            </a-plane>
+          </a-box>
+
+          <a-box class="clickable menu-btn-item" move-player-btn="dx: 0; dz: 0.55" position="0.48 -0.22 0.04" width="0.26" height="0.14" depth="0.05" color="#0284c7">
+            <a-plane position="0 0 0.03" width="0.24" height="0.12"
+              cn-panel="lines: 退後; bg: #0369a1; border: #ffffff; borderWidth: 5; width: 240; height: 130; fontSize: 52">
+            </a-plane>
+          </a-box>
+
+          <a-box class="clickable menu-btn-item" move-player-btn="dx: -0.55; dz: 0" position="0.19 -0.07 0.04" width="0.26" height="0.14" depth="0.05" color="#0284c7">
+            <a-plane position="0 0 0.03" width="0.24" height="0.12"
+              cn-panel="lines: 左移; bg: #0369a1; border: #ffffff; borderWidth: 5; width: 240; height: 130; fontSize: 52">
+            </a-plane>
+          </a-box>
+
+          <a-box class="clickable menu-btn-item" move-player-btn="dx: 0.55; dz: 0" position="0.77 -0.07 0.04" width="0.26" height="0.14" depth="0.05" color="#0284c7">
+            <a-plane position="0 0 0.03" width="0.24" height="0.12"
+              cn-panel="lines: 右移; bg: #0369a1; border: #ffffff; borderWidth: 5; width: 240; height: 130; fontSize: 52">
+            </a-plane>
+          </a-box>
+
+          <a-box class="clickable menu-btn-item" move-player-btn="reset: true" position="0.48 -0.07 0.04" width="0.26" height="0.14" depth="0.05" color="#059669">
+            <a-plane position="0 0 0.03" width="0.24" height="0.12"
+              cn-panel="lines: 歸位; bg: #047857; border: #ffffff; borderWidth: 5; width: 240; height: 130; fontSize: 52">
+            </a-plane>
+          </a-box>
+
+          <!-- 底部：重新開啟玩法說明按鈕 -->
+          <a-box class="clickable menu-btn-item" toggle-intro-btn="show: true" position="0 -0.43 0.04" width="1.1" height="0.14" depth="0.05" color="#334155">
+            <a-plane position="0 0 0.03" width="1.06" height="0.12"
+              cn-panel="lines: 重新顯示玩法說明板; bg: #1e293b; border: #38bdf8; borderWidth: 5; width: 520; height: 110; fontSize: 38">
+            </a-plane>
+          </a-box>
+        </a-entity>
+      </a-entity>
     </a-entity>
 
     <!-- ==========================================
-         遊戲開場正前方中文說明板（距離 1.75 公尺）
+         遊戲開場正前方中文說明板（距離 1.85 公尺，按開始後自動隱藏不干擾）
          ========================================== -->
-    <a-entity id="intro-overlay" position="0 1.65 -1.75">
+    <a-entity id="intro-overlay" position="0 1.65 -1.85">
       <a-plane width="2.2" height="1.2"
         cn-panel="title: 立體大家來找碴：雙子星展館;
-                  lines: 1. 比較左右兩座巨型立體模型，找出 6 處不同|2. 用手把射線或手指，直接點擊「右邊模型」的差異處|3. 推動搖桿走動，或按「旋轉展台」檢查側面與背面！;
+                  lines: 1. 比較左右兩座巨型立體模型，找出 6 處不同|2. 用手把射線或手指，直接點擊「右邊模型」的差異處|3. 向前上方抬頭 60 度，隨時可開啟設定選單旋轉展台！;
                   bg: #0f172a;
                   border: #fde047;
                   titleColor: #fde047;
@@ -517,19 +634,19 @@
                   titleSize: 48;
                   fontSize: 31">
       </a-plane>
-      <a-box class="clickable" close-intro-btn position="0 -0.74 0.05" width="0.88" height="0.24" depth="0.08" color="#10b981">
-        <a-plane position="0 0 0.045" width="0.84" height="0.21"
+      <a-box class="clickable intro-close-target" toggle-intro-btn="show: false" position="0 -0.74 0.05" width="0.92" height="0.24" depth="0.08" color="#10b981">
+        <a-plane position="0 0 0.045" width="0.88" height="0.21"
           cn-panel="lines: 開始找碴挑戰; bg: #059669; border: #ffffff; borderWidth: 6; fontSize: 44">
         </a-plane>
       </a-box>
     </a-entity>
 
     <!-- ==========================================
-         上方即時狀態與找碴進度看板（距離 3.1 公尺）
+         上方即時狀態與找碴進度看板（距離 3.2 公尺，微向下傾 12° 正對玩家）
          ========================================== -->
-    <a-plane id="status-board" position="0 3.45 -3.1" width="3.2" height="0.72"
-      cn-panel="title: 立體大家來找碴（請點選右邊展台的差異處）;
-                lines: 已找出差異：0 / 6 處 ｜ 誤點次數：0 次|提示：轉動展台或移動位置，檢查側面與背面！;
+    <a-plane id="status-board" position="0 3.25 -3.2" rotation="12 0 0" width="3.3" height="0.72"
+      cn-panel="title: 立體大家來找碴（點選右邊展台的差異處）;
+                lines: 已找出差異：0 / 6 處 ｜ 誤點次數：0 次|提示：推搖桿走動，或抬頭 60° 開啟設定選單旋轉展台！;
                 bg: #1e1b4b;
                 border: #38bdf8;
                 titleColor: #fde047;
@@ -541,11 +658,11 @@
     </a-plane>
 
     <!-- ==========================================
-         雙子星巨型立體展台（前方 2.8 公尺，左右並排）
+         雙子星巨型立體展台（前方 2.8 公尺，視野完全淨空無遮擋）
          ========================================== -->
     <!-- 左側展台：標準原版 -->
     <a-entity position="-1.55 0 -2.8">
-      <a-plane position="0 2.75 0" width="1.5" height="0.36"
+      <a-plane position="0 2.62 0" width="1.5" height="0.34"
         cn-panel="lines: 左側：標準原版模型; bg: #0284c7; border: #bae6fd; borderWidth: 8; width: 640; height: 180; fontSize: 46">
       </a-plane>
       <a-entity id="left-model-turntable" twin-diorama-builder="isDiffVersion: false"></a-entity>
@@ -553,67 +670,10 @@
 
     <!-- 右側展台：找碴挑戰版（可點擊作答） -->
     <a-entity position="1.55 0 -2.8">
-      <a-plane position="0 2.75 0" width="1.5" height="0.36"
+      <a-plane position="0 2.62 0" width="1.5" height="0.34"
         cn-panel="lines: 右側：找碴挑戰版（點這裡）; bg: #e11d48; border: #fecdd3; borderWidth: 8; width: 640; height: 180; fontSize: 42">
       </a-plane>
       <a-entity id="right-model-turntable" twin-diorama-builder="isDiffVersion: true"></a-entity>
-    </a-entity>
-
-    <!-- ==========================================
-         前方控制台：旋轉展台視角 & 移動位置（距離 1.45 公尺）
-         ========================================== -->
-    <a-entity id="control-desk" position="0 0.82 -1.45" rotation="-22 0 0">
-      <a-box width="2.3" height="0.08" depth="0.62" color="#334155"></a-box>
-
-      <!-- 左半部：360度旋轉雙展台按鈕（輕鬆看側面與背面） -->
-      <a-box class="clickable" rotate-stages-btn="deltaYaw: -45" position="-0.78 0.08 -0.1" width="0.52" height="0.1" depth="0.22" color="#8b5cf6">
-        <a-plane position="0 0.055 0" rotation="-90 0 0" width="0.48" height="0.19"
-          cn-panel="lines: 展台左轉 45°; bg: #7c3aed; border: #ffffff; borderWidth: 6; width: 380; height: 160; fontSize: 46">
-        </a-plane>
-      </a-box>
-
-      <a-box class="clickable" rotate-stages-btn="deltaYaw: 45" position="-0.22 0.08 -0.1" width="0.52" height="0.1" depth="0.22" color="#8b5cf6">
-        <a-plane position="0 0.055 0" rotation="-90 0 0" width="0.48" height="0.19"
-          cn-panel="lines: 展台右轉 45°; bg: #7c3aed; border: #ffffff; borderWidth: 6; width: 380; height: 160; fontSize: 46">
-        </a-plane>
-      </a-box>
-
-      <a-box class="clickable" rotate-stages-btn="reset: true" position="-0.5 0.08 0.16" width="0.65" height="0.1" depth="0.18" color="#f59e0b">
-        <a-plane position="0 0.055 0" rotation="-90 0 0" width="0.61" height="0.15"
-          cn-panel="lines: 展台轉回正面; bg: #d97706; border: #ffffff; borderWidth: 6; width: 420; height: 140; fontSize: 44">
-        </a-plane>
-      </a-box>
-
-      <!-- 右半部：玩家空間移動按鈕（配合 VR 搖桿或平板觸控） -->
-      <a-box class="clickable" move-player-btn="dx: 0; dz: -0.55" position="0.62 0.08 -0.16" width="0.28" height="0.1" depth="0.17" color="#0284c7">
-        <a-plane position="0 0.055 0" rotation="-90 0 0" width="0.25" height="0.15"
-          cn-panel="lines: 靠近; bg: #0369a1; border: #ffffff; borderWidth: 6; width: 256; height: 160; fontSize: 60">
-        </a-plane>
-      </a-box>
-
-      <a-box class="clickable" move-player-btn="dx: 0; dz: 0.55" position="0.62 0.08 0.16" width="0.28" height="0.1" depth="0.17" color="#0284c7">
-        <a-plane position="0 0.055 0" rotation="-90 0 0" width="0.25" height="0.15"
-          cn-panel="lines: 退後; bg: #0369a1; border: #ffffff; borderWidth: 6; width: 256; height: 160; fontSize: 60">
-        </a-plane>
-      </a-box>
-
-      <a-box class="clickable" move-player-btn="dx: -0.55; dz: 0" position="0.31 0.08 0" width="0.26" height="0.1" depth="0.17" color="#0284c7">
-        <a-plane position="0 0.055 0" rotation="-90 0 0" width="0.23" height="0.15"
-          cn-panel="lines: 左移; bg: #0369a1; border: #ffffff; borderWidth: 6; width: 256; height: 160; fontSize: 60">
-        </a-plane>
-      </a-box>
-
-      <a-box class="clickable" move-player-btn="dx: 0.55; dz: 0" position="0.93 0.08 0" width="0.26" height="0.1" depth="0.17" color="#0284c7">
-        <a-plane position="0 0.055 0" rotation="-90 0 0" width="0.23" height="0.15"
-          cn-panel="lines: 右移; bg: #0369a1; border: #ffffff; borderWidth: 6; width: 256; height: 160; fontSize: 60">
-        </a-plane>
-      </a-box>
-
-      <a-box class="clickable" move-player-btn="reset: true" position="0.62 0.08 0" width="0.26" height="0.1" depth="0.13" color="#10b981">
-        <a-plane position="0 0.055 0" rotation="-90 0 0" width="0.23" height="0.11"
-          cn-panel="lines: 回起點; bg: #059669; border: #ffffff; borderWidth: 6; width: 256; height: 140; fontSize: 48">
-        </a-plane>
-      </a-box>
     </a-entity>
   </a-scene>
 
