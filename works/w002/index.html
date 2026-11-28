@@ -7,9 +7,19 @@
   <style>
     body { margin: 0; overflow: hidden; background: #5c94fc; }
   </style>
+  <script>
+    // 使用 A-Frame 原生 tick 迴圈，確保進入 WebXR (VR) 模式後遊戲與動畫仍正常更新
+    AFRAME.registerComponent('game-manager', {
+      tick: function (time, timeDelta) {
+        if (typeof window.updateGameTick === 'function') {
+          window.updateGameTick(timeDelta);
+        }
+      }
+    });
+  </script>
 </head>
 <body>
-  <a-scene id="scene" renderer="antialias: true; colorManagement: true;">
+  <a-scene id="scene" game-manager renderer="antialias: true; colorManagement: true;">
     <!-- 環境光源 -->
     <a-light type="ambient" color="#ffffff" intensity="0.75"></a-light>
     <a-light type="directional" color="#fffbe6" intensity="0.9" position="3 8 5"></a-light>
@@ -27,9 +37,9 @@
 
     <!-- 玩家攝影機與控制器 -->
     <a-entity id="rig" position="0 0 0">
-      <a-camera id="camera" position="0 1.6 0" cursor="rayOrigin: mouse" raycaster="objects: .clickable"></a-camera>
-      <a-entity id="right-hand" laser-controls="hand: right" raycaster="objects: .clickable"></a-entity>
-      <a-entity id="left-hand" laser-controls="hand: left" raycaster="objects: .clickable"></a-entity>
+      <a-camera id="camera" position="0 1.6 0" cursor="rayOrigin: mouse" raycaster="objects: .clickable; far: 25"></a-camera>
+      <a-entity id="right-hand" laser-controls="hand: right" raycaster="objects: .clickable; far: 25; showLine: true" line="color: #fde047; opacity: 0.9"></a-entity>
+      <a-entity id="left-hand" laser-controls="hand: left" raycaster="objects: .clickable; far: 25; showLine: true" line="color: #fde047; opacity: 0.9"></a-entity>
 
       <!-- VR 頭頂抬頭選單：位於前方仰角約 60 度高處，僅跟隨左右轉向 -->
       <a-entity id="vr-menu-anchor" position="0 1.6 0" visible="false">
@@ -64,8 +74,8 @@
       <a-plane id="hud-score-plane" position="0.55 0 0" width="1.15" height="0.32" material="shader: flat"></a-plane>
     </a-entity>
 
-    <!-- 奔跑中互動元素：所有可點擊元件一開始就保留 class="clickable"，raycaster 才不會快取失效 -->
-    <a-entity id="run-ui" position="0 1.45 -2.2" visible="false">
+    <!-- 奔跑中互動元素 -->
+    <a-entity id="run-ui" position="0 -20 0" visible="false">
       <a-plane id="jump-btn" class="clickable" position="0 -0.82 0.02" width="0.72" height="0.24" material="shader: flat"></a-plane>
     </a-entity>
 
@@ -80,7 +90,7 @@
     </a-sphere>
 
     <!-- 遊戲主互動面板 -->
-    <a-entity id="quiz-ui" position="0 1.65 -2.1" visible="false">
+    <a-entity id="quiz-ui" position="0 -20 0" visible="false">
       <a-plane id="question-board" position="0 0.32 0" width="1.7" height="0.72" material="shader: flat"></a-plane>
       <a-plane id="feedback-board" position="0 -0.15 0.02" width="1.5" height="0.24" material="shader: flat"></a-plane>
       <a-plane id="opt-0" class="clickable" position="-0.65 -0.48 0.03" width="0.56" height="0.34" material="shader: flat"></a-plane>
@@ -180,7 +190,6 @@
 
     const sceneryItems = [];
 
-    // 刷新所有 raycaster 快取，確保動態顯示/隱藏面板後射線立即生效
     function refreshAllRaycasters() {
       document.querySelectorAll('[raycaster]').forEach(el => {
         if (el.components && el.components.raycaster) {
@@ -189,7 +198,6 @@
       });
     }
 
-    // 切換面板顯示狀態，同時把隱藏的面板移開以免無形平面攔截射線
     function setPanelVisible(panelId, visible, activePos) {
       const panel = document.getElementById(panelId);
       if (!panel) return;
@@ -735,15 +743,15 @@
       });
     }
 
-    let lastTime = performance.now();
-    function gameLoop(now) {
-      const dt = Math.min((now - lastTime) / 1000, 0.1);
-      lastTime = now;
+    // 由 A-Frame game-manager 的 tick 驅動，VR 與一般模式皆可流暢執行
+    window.updateGameTick = function (timeDelta) {
+      const dt = Math.min((timeDelta || 16) / 1000, 0.1);
 
       const cameraEl = document.getElementById('camera');
       const rigEl = document.getElementById('rig');
       const vrMenuAnchor = document.getElementById('vr-menu-anchor');
       const monsterStage = document.getElementById('monster-stage');
+      if (!cameraEl || !rigEl) return;
 
       if (state.isJumping) {
         state.jumpElapsed += dt;
@@ -787,16 +795,14 @@
         }
       }
 
-      if (vrMenuAnchor.getAttribute('visible')) {
+      if (vrMenuAnchor && vrMenuAnchor.getAttribute('visible')) {
         const camObj = cameraEl.object3D;
         const anchorObj = vrMenuAnchor.object3D;
         anchorObj.position.copy(camObj.position);
         const euler = new THREE.Euler().setFromQuaternion(camObj.quaternion, 'YXZ');
         anchorObj.rotation.set(0, euler.y, 0);
       }
-
-      requestAnimationFrame(gameLoop);
-    }
+    };
 
     window.addEventListener('DOMContentLoaded', () => {
       initScrollingWorld();
@@ -805,10 +811,15 @@
       const infoBoard = document.getElementById('info-board');
       const startBtn = document.getElementById('start-btn');
 
-      // 初始把非使用中的面板移到下方遠處，避免擋住開始按鈕
       setPanelVisible('run-ui', false);
       setPanelVisible('quiz-ui', false);
       setPanelVisible('start-panel', true, '0 1.55 -1.9');
+
+      // 為所有可點擊按鈕加上游標/射線瞄準放大回饋
+      document.querySelectorAll('.clickable').forEach(btn => {
+        btn.addEventListener('mouseenter', () => btn.setAttribute('scale', '1.08 1.08 1'));
+        btn.addEventListener('mouseleave', () => btn.setAttribute('scale', '1 1 1'));
+      });
 
       const initAllTextures = () => {
         drawTextToPlane(infoBoard, {
@@ -820,10 +831,10 @@
           lines: [
             { text: '🍄 生僻字瑪利歐大冒險 🍄', size: 50, bold: true, color: '#fbd000', y: 80 },
             { text: '【遊戲玩法說明】', size: 34, bold: true, color: '#38bdf8', y: 155 },
-            { text: '1. 沿著跑道往前奔跑，按搖桿可跳躍吃金幣', size: 28, color: '#fde047', y: 215 },
+            { text: '1. 沿著跑道往前奔跑，按手把 A/X 或搖桿跳躍', size: 28, color: '#fde047', y: 215 },
             { text: '2. 遭遇怪物時選出正確生僻字讀音發射火球', size: 28, color: '#86efac', y: 275 },
             { text: '3. 答錯會被怪物撞擊扣 1 血，連錯三次死亡', size: 28, color: '#fca5a5', y: 335 },
-            { text: '支援平板點擊、鍵盤空白鍵與 Quest 手把搖桿', size: 26, color: '#cbd5e1', y: 405 }
+            { text: '支援平板點擊、鍵盤空白鍵與 Quest 手把射線', size: 26, color: '#cbd5e1', y: 405 }
           ]
         });
 
@@ -837,69 +848,5 @@
         });
 
         renderVrMenuButtons();
-        updateHUD();
-        refreshAllRaycasters();
-      };
-
-      if (sceneEl.hasLoaded) {
-        initAllTextures();
-      } else {
-        sceneEl.addEventListener('loaded', initAllTextures);
-      }
-
-      startBtn.addEventListener('click', () => {
-        if (state.mode === 'IDLE' || state.mode === 'END') startGame();
-      });
-
-      document.getElementById('jump-btn').addEventListener('click', (e) => {
-        e.stopPropagation();
-        triggerJump();
-      });
-
-      [0, 1, 2].forEach(idx => {
-        document.getElementById(`opt-${idx}`).addEventListener('click', (e) => {
-          e.stopPropagation();
-          handleAnswer(idx);
-        });
-      });
-
-      ['right-hand', 'left-hand'].forEach(handId => {
-        const handEl = document.getElementById(handId);
-        handEl.addEventListener('thumbstickdown', triggerJump);
-      });
-      window.addEventListener('keydown', (e) => {
-        if (e.code === 'Space') triggerJump();
-      });
-
-      document.getElementById('btn-exit-vr').addEventListener('click', () => {
-        document.querySelector('a-scene').exitVR();
-      });
-
-      document.getElementById('btn-lobby').addEventListener('click', () => {
-        window.location.href = '../../';
-      });
-
-      document.getElementById('btn-reload').addEventListener('click', () => {
-        window.location.reload();
-      });
-
-      const vrMenuAnchor = document.getElementById('vr-menu-anchor');
-      sceneEl.addEventListener('enter-vr', () => {
-        vrMenuAnchor.setAttribute('visible', true);
-        renderVrMenuButtons();
-        refreshAllRaycasters();
-      });
-
-      sceneEl.addEventListener('exit-vr', () => {
-        vrMenuAnchor.setAttribute('visible', false);
-        refreshAllRaycasters();
-      });
-
-      requestAnimationFrame(gameLoop);
-    });
-  </script>
-
 <!-- vr-gallery:back -->
 <a id="vrg-back" href="../../" style="position:fixed;top:12px;left:12px;z-index:2147483647;padding:10px 18px;background:rgba(15,23,42,.85);color:#fff;border-radius:999px;font:600 16px/1.2 system-ui,-apple-system,sans-serif;text-decoration:none;box-shadow:0 2px 8px rgba(0,0,0,.3)">← 回大廳</a>
-</body>
-</html>
