@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>莒光資優班 VR 作品大廳</title>
+<style>
+  :root { --bg:#0f172a; --card:#1e293b; --line:#334155; --text:#f1f5f9; --sub:#94a3b8; --accent:#f59e0b; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:radial-gradient(circle at 20% 0%, #1e3a8a 0%, var(--bg) 55%); color:var(--text); min-height:100vh;
+         font:18px/1.5 system-ui,-apple-system,"PingFang TC","Microsoft JhengHei",sans-serif; }
+  header { padding:36px 24px 10px; text-align:center; }
+  h1 { margin:0; font-size:34px; letter-spacing:1px; }
+  .sub { color:var(--sub); margin-top:6px; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(260px,1fr)); gap:20px; max-width:1200px; margin:24px auto; padding:0 24px 60px; }
+  a.work { display:flex; flex-direction:column; justify-content:space-between; min-height:170px; padding:24px; border-radius:22px;
+           background:var(--card); border:2px solid var(--line); color:var(--text); text-decoration:none; transition:transform .15s, border-color .15s; }
+  a.work:hover, a.work:focus { transform:translateY(-4px); border-color:var(--accent); outline:none; }
+  .icon { font-size:44px; }
+  .title { font-size:24px; font-weight:700; margin-top:10px; word-break:break-word; }
+  .go { color:var(--accent); font-weight:600; margin-top:12px; }
+  .empty { text-align:center; color:var(--sub); grid-column:1/-1; padding:60px 0; }
+</style>
+</head>
+<body>
+<header>
+  <h1>🥽 莒光資優班 VR 作品大廳</h1>
+  <div class="sub">點一件作品開始玩。戴 VR 頭盔時，進入作品後按右下角「VR」按鈕。</div>
+</header>
+<main class="grid" id="grid"><div class="empty">讀取中…</div></main>
+<script>
+  var icons = ['🚀', '🪐', '🧩', '🎯', '🌋', '🐉', '🏰', '🌊', '⚡', '🔮', '🎲', '🌈'];
+  function esc(s) { return String(s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  fetch('works.json?t=' + Date.now(), { cache: 'no-store' })
+    .then(function (r) { return r.json(); })
+    .then(function (list) {
+      list.sort(function (a, b) { return String(b.updated).localeCompare(String(a.updated)); });
+      var g = document.getElementById('grid');
+      if (!list.length) { g.innerHTML = '<div class="empty">還沒有作品上架。</div>'; return; }
+      g.innerHTML = list.map(function (w, i) {
+        var n = 0; for (var k = 0; k < w.id.length; k++) n += w.id.charCodeAt(k);
+        return '<a class="work" href="works/' + encodeURIComponent(w.id) + '/"><div><div class="icon">' + icons[n % icons.length] +
+          '</div><div class="title">' + esc(w.title) + '</div></div><div class="go">開始玩 →</div></a>';
+      }).join('');
+    })
+    .catch(function () { document.getElementById('grid').innerHTML = '<div class="empty">作品清單讀取失敗，請重新整理。</div>'; });
+</script>
+</body>
+</html>
