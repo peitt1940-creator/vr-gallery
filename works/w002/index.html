@@ -64,12 +64,12 @@
       <a-plane id="hud-score-plane" position="0.55 0 0" width="1.15" height="0.32" material="shader: flat"></a-plane>
     </a-entity>
 
-    <!-- 奔跑中互動元素：跳躍按鈕（注意：答題階段會隱藏且移除 clickable 避免射線誤判） -->
+    <!-- 奔跑中互動元素：所有可點擊元件一開始就保留 class="clickable"，raycaster 才不會快取失效 -->
     <a-entity id="run-ui" position="0 1.45 -2.2" visible="false">
-      <a-plane id="jump-btn" position="0 -0.82 0.02" width="0.72" height="0.24" material="shader: flat"></a-plane>
+      <a-plane id="jump-btn" class="clickable" position="0 -0.82 0.02" width="0.72" height="0.24" material="shader: flat"></a-plane>
     </a-entity>
 
-    <!-- 怪物容器 (從遠處沿跑道走向玩家前方 3.2 公尺，停下後必定觸發答題) -->
+    <!-- 怪物容器 -->
     <a-entity id="monster-stage" position="0 0.45 -15">
       <a-entity id="monster-model"></a-entity>
     </a-entity>
@@ -79,13 +79,13 @@
       <a-sphere radius="0.22" color="#ffd000" opacity="0.5"></a-sphere>
     </a-sphere>
 
-    <!-- 遊戲主互動面板 (遭遇怪物時跳出生僻字題目與三個注音選項) -->
+    <!-- 遊戲主互動面板 -->
     <a-entity id="quiz-ui" position="0 1.65 -2.1" visible="false">
       <a-plane id="question-board" position="0 0.32 0" width="1.7" height="0.72" material="shader: flat"></a-plane>
       <a-plane id="feedback-board" position="0 -0.15 0.02" width="1.5" height="0.24" material="shader: flat"></a-plane>
-      <a-plane id="opt-0" position="-0.65 -0.48 0.03" width="0.56" height="0.34" material="shader: flat"></a-plane>
-      <a-plane id="opt-1" position="0 -0.48 0.03" width="0.56" height="0.34" material="shader: flat"></a-plane>
-      <a-plane id="opt-2" position="0.65 -0.48 0.03" width="0.56" height="0.34" material="shader: flat"></a-plane>
+      <a-plane id="opt-0" class="clickable" position="-0.65 -0.48 0.03" width="0.56" height="0.34" material="shader: flat"></a-plane>
+      <a-plane id="opt-1" class="clickable" position="0 -0.48 0.03" width="0.56" height="0.34" material="shader: flat"></a-plane>
+      <a-plane id="opt-2" class="clickable" position="0.65 -0.48 0.03" width="0.56" height="0.34" material="shader: flat"></a-plane>
     </a-entity>
 
     <!-- 遊戲開始說明板 / 結算面板 -->
@@ -96,7 +96,6 @@
   </a-scene>
 
   <script>
-    // 生僻字題庫
     const QUESTION_BANK = [
       {
         char: '龘',
@@ -164,8 +163,7 @@
       }
     ];
 
-    // 遊戲狀態
-    const MOVE_SPEED = 2.45; // 舒適慢速移動 (2.45 m/s)
+    const MOVE_SPEED = 2.45;
     let state = {
       hp: 3,
       currentIndex: 0,
@@ -182,17 +180,28 @@
 
     const sceneryItems = [];
 
-    // 動態切換按鈕是否可被射線點擊（避免隱藏的按鈕擋到射線或誤觸）
-    function setClickable(el, enabled) {
-      if (!el) return;
-      if (enabled) {
-        el.classList.add('clickable');
-      } else {
-        el.classList.remove('clickable');
-      }
+    // 刷新所有 raycaster 快取，確保動態顯示/隱藏面板後射線立即生效
+    function refreshAllRaycasters() {
+      document.querySelectorAll('[raycaster]').forEach(el => {
+        if (el.components && el.components.raycaster) {
+          el.components.raycaster.refreshObjects();
+        }
+      });
     }
 
-    // Canvas 文字繪製工具
+    // 切換面板顯示狀態，同時把隱藏的面板移開以免無形平面攔截射線
+    function setPanelVisible(panelId, visible, activePos) {
+      const panel = document.getElementById(panelId);
+      if (!panel) return;
+      panel.setAttribute('visible', visible);
+      if (visible) {
+        panel.setAttribute('position', activePos);
+      } else {
+        panel.setAttribute('position', '0 -20 0');
+      }
+      refreshAllRaycasters();
+    }
+
     function drawTextToPlane(planeEl, config) {
       const {
         width = 512,
@@ -252,7 +261,6 @@
       }
     }
 
-    // 建立可循環捲動的跑道景物
     function initScrollingWorld() {
       const world = document.getElementById('scrolling-world');
       for (let i = 0; i < 8; i++) {
@@ -316,15 +324,13 @@
       }
     }
 
-    // 觸發一次柔和跳躍（只負責控制視覺跳起吃金幣，絕不影響怪物狀態或跳過題目）
     function triggerJump() {
       if (state.isJumping) return;
-      if (state.mode !== 'RUNNING') return; // 僅在跑酷階段可跳躍吃金幣，答題時專心選注音
+      if (state.mode !== 'RUNNING') return;
       state.isJumping = true;
       state.jumpElapsed = 0;
     }
 
-    // 組裝怪物外觀
     function spawnMonster(type) {
       const container = document.getElementById('monster-model');
       container.innerHTML = '';
@@ -425,7 +431,6 @@
       container.appendChild(root);
     }
 
-    // 更新愛心血量與關卡進度 HUD
     function updateHUD() {
       for (let i = 1; i <= 3; i++) {
         const heart = document.getElementById(`heart-${i}`);
@@ -446,20 +451,12 @@
       });
     }
 
-    // 進入「往前跑酷前進」階段
     function startRunningPhase() {
       state.mode = 'RUNNING';
       state.runTimer = 0;
 
-      // 隱藏答題面板並停用選項點擊
-      document.getElementById('quiz-ui').setAttribute('visible', false);
-      [0, 1, 2].forEach(idx => setClickable(document.getElementById(`opt-${idx}`), false));
-
-      // 顯示奔跑跳躍按鈕並啟用點擊
-      const runUi = document.getElementById('run-ui');
-      const jumpBtn = document.getElementById('jump-btn');
-      runUi.setAttribute('visible', true);
-      setClickable(jumpBtn, true);
+      setPanelVisible('quiz-ui', false);
+      setPanelVisible('run-ui', true, '0 1.45 -2.2');
 
       const q = state.questions[state.currentIndex];
       spawnMonster(q.monsterType);
@@ -468,6 +465,7 @@
       monsterStage.setAttribute('visible', true);
       monsterStage.object3D.position.set(0, 0.45, -15);
 
+      const jumpBtn = document.getElementById('jump-btn');
       drawTextToPlane(jumpBtn, {
         width: 360,
         height: 120,
@@ -482,24 +480,15 @@
       updateHUD();
     }
 
-    // 抵達怪物前方，停下腳步進入生僻字戰鬥答題（必定出現題目！）
     function enterBattlePhase() {
       state.mode = 'BATTLE';
 
-      // 停用跳躍按鈕並隱藏，避免阻擋射線
-      const runUi = document.getElementById('run-ui');
-      const jumpBtn = document.getElementById('jump-btn');
-      runUi.setAttribute('visible', false);
-      setClickable(jumpBtn, false);
+      setPanelVisible('run-ui', false);
+      setPanelVisible('quiz-ui', true, '0 1.65 -2.1');
 
-      // 確保怪物固定在前方 3.2 公尺處不會消失
       const monsterStage = document.getElementById('monster-stage');
       monsterStage.setAttribute('visible', true);
       monsterStage.object3D.position.set(0, 0.45, -3.2);
-
-      // 顯示題目面板並啟用三個選項按鈕
-      document.getElementById('quiz-ui').setAttribute('visible', true);
-      [0, 1, 2].forEach(idx => setClickable(document.getElementById(`opt-${idx}`), true));
 
       const q = state.questions[state.currentIndex];
       const qBoard = document.getElementById('question-board');
@@ -546,7 +535,6 @@
       updateHUD();
     }
 
-    // 處理玩家作答
     function handleAnswer(selectedIdx) {
       if (state.mode !== 'BATTLE') return;
       state.mode = 'ANIMATING';
@@ -653,36 +641,26 @@
       }
     }
 
-    // 開始遊戲
     function startGame() {
       state.hp = 3;
       state.currentIndex = 0;
       state.coinsCollected = 0;
       state.questions = [...QUESTION_BANK].sort(() => Math.random() - 0.5);
 
-      const startPanel = document.getElementById('start-panel');
-      const startBtn = document.getElementById('start-btn');
-      startPanel.setAttribute('visible', false);
-      setClickable(startBtn, false);
-
+      setPanelVisible('start-panel', false);
       startRunningPhase();
     }
 
-    // 結束遊戲
     function endGame(isWin) {
       state.mode = 'END';
-      document.getElementById('quiz-ui').setAttribute('visible', false);
-      document.getElementById('run-ui').setAttribute('visible', false);
-      setClickable(document.getElementById('jump-btn'), false);
-      [0, 1, 2].forEach(idx => setClickable(document.getElementById(`opt-${idx}`), false));
+      setPanelVisible('quiz-ui', false);
+      setPanelVisible('run-ui', false);
       document.getElementById('monster-model').innerHTML = '';
 
-      const startPanel = document.getElementById('start-panel');
       const infoBoard = document.getElementById('info-board');
       const startBtn = document.getElementById('start-btn');
 
-      startPanel.setAttribute('visible', true);
-      setClickable(startBtn, true);
+      setPanelVisible('start-panel', true, '0 1.55 -1.9');
 
       if (isWin) {
         drawTextToPlane(infoBoard, {
@@ -724,7 +702,6 @@
       });
     }
 
-    // 繪製 VR 選單按鈕文字
     function renderVrMenuButtons() {
       const btnExitVr = document.getElementById('btn-exit-vr');
       const btnLobby = document.getElementById('btn-lobby');
@@ -758,7 +735,6 @@
       });
     }
 
-    // 主遊戲迴圈
     let lastTime = performance.now();
     function gameLoop(now) {
       const dt = Math.min((now - lastTime) / 1000, 0.1);
@@ -769,7 +745,6 @@
       const vrMenuAnchor = document.getElementById('vr-menu-anchor');
       const monsterStage = document.getElementById('monster-stage');
 
-      // 1. 舒適緩慢跳躍（僅影響 rig 高度以便吃金幣，絕不改變 currentIndex 或跳過怪物）
       if (state.isJumping) {
         state.jumpElapsed += dt;
         const t = Math.min(state.jumpElapsed / state.jumpDuration, 1);
@@ -782,14 +757,12 @@
         }
       }
 
-      // 2. 往前跑酷階段：怪物從遠處走到前方 3.2 公尺後必定停下並進入答題
       if (state.mode === 'RUNNING') {
         state.runTimer += dt;
 
         sceneryItems.forEach(item => {
           item.z += MOVE_SPEED * dt;
 
-          // 玩家跳躍經過金幣附近時吃到金幣
           if (item.coinActive && state.isJumping && item.z > -1.6 && item.z < 0.8) {
             item.coinActive = false;
             item.coin.setAttribute('visible', false);
@@ -809,13 +782,11 @@
         const monsterZ = -15 + (11.8 * progress);
         monsterStage.object3D.position.z = monsterZ;
 
-        // 無論玩家有沒有跳躍，只要跑到怪物面前 (progress >= 1)，就一定進入生僻字答題！
         if (progress >= 1) {
           enterBattlePhase();
         }
       }
 
-      // 3. VR 頭頂抬頭選單跟隨玩家頭部位置與左右轉向 (Y軸)
       if (vrMenuAnchor.getAttribute('visible')) {
         const camObj = cameraEl.object3D;
         const anchorObj = vrMenuAnchor.object3D;
@@ -827,13 +798,17 @@
       requestAnimationFrame(gameLoop);
     }
 
-    // 初始化
     window.addEventListener('DOMContentLoaded', () => {
       initScrollingWorld();
 
       const sceneEl = document.getElementById('scene');
       const infoBoard = document.getElementById('info-board');
       const startBtn = document.getElementById('start-btn');
+
+      // 初始把非使用中的面板移到下方遠處，避免擋住開始按鈕
+      setPanelVisible('run-ui', false);
+      setPanelVisible('quiz-ui', false);
+      setPanelVisible('start-panel', true, '0 1.55 -1.9');
 
       const initAllTextures = () => {
         drawTextToPlane(infoBoard, {
@@ -863,6 +838,7 @@
 
         renderVrMenuButtons();
         updateHUD();
+        refreshAllRaycasters();
       };
 
       if (sceneEl.hasLoaded) {
@@ -911,10 +887,12 @@
       sceneEl.addEventListener('enter-vr', () => {
         vrMenuAnchor.setAttribute('visible', true);
         renderVrMenuButtons();
+        refreshAllRaycasters();
       });
 
       sceneEl.addEventListener('exit-vr', () => {
         vrMenuAnchor.setAttribute('visible', false);
+        refreshAllRaycasters();
       });
 
       requestAnimationFrame(gameLoop);
