@@ -848,5 +848,73 @@
         });
 
         renderVrMenuButtons();
+        updateHUD();
+        refreshAllRaycasters();
+      };
+
+      if (sceneEl.hasLoaded) {
+        initAllTextures();
+      } else {
+        sceneEl.addEventListener('loaded', initAllTextures);
+      }
+
+      startBtn.addEventListener('click', () => {
+        if (state.mode === 'IDLE' || state.mode === 'END') startGame();
+      });
+
+      document.getElementById('jump-btn').addEventListener('click', (e) => {
+        e.stopPropagation();
+        triggerJump();
+      });
+
+      [0, 1, 2].forEach(idx => {
+        document.getElementById(`opt-${idx}`).addEventListener('click', (e) => {
+          e.stopPropagation();
+          handleAnswer(idx);
+        });
+      });
+
+      // 手把連線後自動刷新射線，並支援多種手把按鍵跳躍
+      ['right-hand', 'left-hand'].forEach(handId => {
+        const handEl = document.getElementById(handId);
+        handEl.addEventListener('controllerconnected', refreshAllRaycasters);
+        handEl.addEventListener('thumbstickdown', triggerJump);
+        handEl.addEventListener('abuttondown', triggerJump);
+        handEl.addEventListener('xbuttondown', triggerJump);
+        handEl.addEventListener('gripdown', triggerJump);
+      });
+
+      window.addEventListener('keydown', (e) => {
+        if (e.code === 'Space') triggerJump();
+      });
+
+      document.getElementById('btn-exit-vr').addEventListener('click', () => {
+        document.querySelector('a-scene').exitVR();
+      });
+
+      document.getElementById('btn-lobby').addEventListener('click', () => {
+        window.location.href = '../../';
+      });
+
+      document.getElementById('btn-reload').addEventListener('click', () => {
+        window.location.reload();
+      });
+
+      const vrMenuAnchor = document.getElementById('vr-menu-anchor');
+      sceneEl.addEventListener('enter-vr', () => {
+        vrMenuAnchor.setAttribute('visible', true);
+        renderVrMenuButtons();
+        setTimeout(refreshAllRaycasters, 300);
+      });
+
+      sceneEl.addEventListener('exit-vr', () => {
+        vrMenuAnchor.setAttribute('visible', false);
+        refreshAllRaycasters();
+      });
+    });
+  </script>
+
 <!-- vr-gallery:back -->
 <a id="vrg-back" href="../../" style="position:fixed;top:12px;left:12px;z-index:2147483647;padding:10px 18px;background:rgba(15,23,42,.85);color:#fff;border-radius:999px;font:600 16px/1.2 system-ui,-apple-system,sans-serif;text-decoration:none;box-shadow:0 2px 8px rgba(0,0,0,.3)">← 回大廳</a>
+</body>
+</html>
