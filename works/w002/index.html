@@ -14,62 +14,24 @@
     <a-light type="ambient" color="#ffffff" intensity="0.75"></a-light>
     <a-light type="directional" color="#fffbe6" intensity="0.9" position="3 8 5"></a-light>
 
-    <!-- 天空與跑道場景 -->
+    <!-- 天空 -->
     <a-sky color="#5c94fc"></a-sky>
     
-    <!-- 裝飾雲朵與山丘 -->
-    <a-entity id="scenery">
-      <a-entity position="-4 3.5 -10">
-        <a-sphere radius="0.7" color="#ffffff"></a-sphere>
-        <a-sphere radius="0.55" position="-0.6 -0.1 0" color="#ffffff"></a-sphere>
-        <a-sphere radius="0.55" position="0.6 -0.1 0" color="#ffffff"></a-sphere>
-      </a-entity>
-      <a-entity position="4.5 4 -12">
-        <a-sphere radius="0.8" color="#ffffff"></a-sphere>
-        <a-sphere radius="0.6" position="-0.7 -0.1 0" color="#ffffff"></a-sphere>
-        <a-sphere radius="0.6" position="0.7 -0.1 0" color="#ffffff"></a-sphere>
-      </a-entity>
-      <a-cone position="-5 0.8 -11" radius-bottom="2.2" radius-top="0.2" height="3" color="#2e8b57"></a-cone>
-      <a-cone position="5 0.5 -13" radius-bottom="2.8" radius-top="0.2" height="2.5" color="#3cb371"></a-cone>
-    </a-entity>
+    <!-- 固定草地底層與主磚塊跑道 -->
+    <a-plane position="0 -0.5 -10" rotation="-90 0 0" width="40" height="60" color="#43b047"></a-plane>
+    <a-box position="0 -0.25 -10" width="3.2" height="0.5" depth="50" color="#c84c0c"></a-box>
+    <a-box position="0 0.02 -10" width="3.3" height="0.08" depth="50" color="#7cfc00"></a-box>
 
-    <!-- 瑪利歐風格磚塊跑道與草地 -->
-    <a-plane position="0 -0.5 -5" rotation="-90 0 0" width="30" height="30" color="#43b047"></a-plane>
-    <a-box position="0 -0.25 -5" width="3.2" height="0.5" depth="20" color="#c84c0c"></a-box>
-    <a-box position="0 0.02 -5" width="3.3" height="0.08" depth="20" color="#7cfc00"></a-box>
-
-    <!-- 經典問號磚塊裝飾 -->
-    <a-entity position="-1.8 2.4 -3.2">
-      <a-box width="0.5" height="0.5" depth="0.5" color="#fbd000"></a-box>
-      <a-box width="0.52" height="0.06" depth="0.52" position="0 0.22 0" color="#b8860b"></a-box>
-      <a-box width="0.52" height="0.06" depth="0.52" position="0 -0.22 0" color="#b8860b"></a-box>
-    </a-entity>
-    <a-entity position="1.8 2.4 -3.2">
-      <a-box width="0.5" height="0.5" depth="0.5" color="#fbd000"></a-box>
-      <a-box width="0.52" height="0.06" depth="0.52" position="0 0.22 0" color="#b8860b"></a-box>
-      <a-box width="0.52" height="0.06" depth="0.52" position="0 -0.22 0" color="#b8860b"></a-box>
-    </a-entity>
-
-    <!-- 綠色水管裝飾 -->
-    <a-entity position="-2.2 0.4 -4.5">
-      <a-cylinder radius="0.35" height="0.8" color="#00a800"></a-cylinder>
-      <a-cylinder position="0 0.42 0" radius="0.42" height="0.18" color="#00c800"></a-cylinder>
-    </a-entity>
-    <a-entity position="2.2 0.4 -4.5">
-      <a-cylinder radius="0.35" height="0.8" color="#00a800"></a-cylinder>
-      <a-cylinder position="0 0.42 0" radius="0.42" height="0.18" color="#00c800"></a-cylinder>
-    </a-entity>
+    <!-- 動態捲動跑道景物容器 -->
+    <a-entity id="scrolling-world"></a-entity>
 
     <!-- 玩家攝影機與控制器 -->
     <a-entity id="rig" position="0 0 0">
       <a-camera id="camera" position="0 1.6 0" cursor="rayOrigin: mouse" raycaster="objects: .clickable"></a-camera>
-      <a-entity laser-controls="hand: right" raycaster="objects: .clickable"></a-entity>
-      <a-entity laser-controls="hand: left" raycaster="objects: .clickable"></a-entity>
+      <a-entity id="right-hand" laser-controls="hand: right" raycaster="objects: .clickable"></a-entity>
+      <a-entity id="left-hand" laser-controls="hand: left" raycaster="objects: .clickable"></a-entity>
 
-      <!-- VR 頭頂抬頭選單：
-           1. 位於玩家視線前方仰角約 60 度高處 (y=+2.6, z=-1.5)，平視完全不會擋住畫面。
-           2. 面板朝下傾斜 55 度 (rotation="55 0 0")，正向面對抬頭的玩家，不會反轉。
-           3. 所有面板與按鈕加入 side="double" 確保雙面可見，並使用 shader="flat" 確保不受背光影響清晰顯示文字。 -->
+      <!-- VR 頭頂抬頭選單：位於前方仰角約 60 度高處，僅跟隨左右轉向 -->
       <a-entity id="vr-menu-anchor" position="0 1.6 0" visible="false">
         <a-entity id="vr-menu-panel" position="0 2.6 -1.5" rotation="55 0 0">
           <a-plane width="1.8" height="0.6" material="color: #1e293b; opacity: 0.95; shader: flat; side: double"></a-plane>
@@ -82,7 +44,6 @@
 
     <!-- 頂部狀態列 (HUD)：愛心血量與關卡進度 -->
     <a-entity id="hud" position="0 2.55 -2.6">
-      <!-- 3 顆愛心 -->
       <a-entity id="hearts-group" position="-0.75 0 0">
         <a-entity id="heart-1" position="0 0 0">
           <a-sphere position="-0.06 0.04 0" radius="0.08" color="#ff2a2a"></a-sphere>
@@ -100,12 +61,16 @@
           <a-cone position="0 -0.05 0" rotation="180 0 0" radius-bottom="0.13" height="0.16" color="#ff2a2a"></a-cone>
         </a-entity>
       </a-entity>
-      <!-- 關卡進度看板 -->
       <a-plane id="hud-score-plane" position="0.55 0 0" width="1.15" height="0.32" material="shader: flat"></a-plane>
     </a-entity>
 
-    <!-- 怪物容器 (位於前方 3.2 公尺) -->
-    <a-entity id="monster-stage" position="0 0.45 -3.2">
+    <!-- 奔跑中互動元素：跳躍按鈕（注意：答題階段會隱藏且移除 clickable 避免射線誤判） -->
+    <a-entity id="run-ui" position="0 1.45 -2.2" visible="false">
+      <a-plane id="jump-btn" position="0 -0.82 0.02" width="0.72" height="0.24" material="shader: flat"></a-plane>
+    </a-entity>
+
+    <!-- 怪物容器 (從遠處沿跑道走向玩家前方 3.2 公尺，停下後必定觸發答題) -->
+    <a-entity id="monster-stage" position="0 0.45 -15">
       <a-entity id="monster-model"></a-entity>
     </a-entity>
 
@@ -114,19 +79,16 @@
       <a-sphere radius="0.22" color="#ffd000" opacity="0.5"></a-sphere>
     </a-sphere>
 
-    <!-- 遊戲主互動面板 (生僻字題目與三個注音選項，位於前方 2.1 公尺) -->
+    <!-- 遊戲主互動面板 (遭遇怪物時跳出生僻字題目與三個注音選項) -->
     <a-entity id="quiz-ui" position="0 1.65 -2.1" visible="false">
-      <!-- 題目生僻字看板 -->
       <a-plane id="question-board" position="0 0.32 0" width="1.7" height="0.72" material="shader: flat"></a-plane>
-      <!-- 提示訊息條 -->
       <a-plane id="feedback-board" position="0 -0.15 0.02" width="1.5" height="0.24" material="shader: flat"></a-plane>
-      <!-- 三個選項按鈕 -->
-      <a-plane id="opt-0" class="clickable" position="-0.65 -0.48 0.03" width="0.56" height="0.34" material="shader: flat"></a-plane>
-      <a-plane id="opt-1" class="clickable" position="0 -0.48 0.03" width="0.56" height="0.34" material="shader: flat"></a-plane>
-      <a-plane id="opt-2" class="clickable" position="0.65 -0.48 0.03" width="0.56" height="0.34" material="shader: flat"></a-plane>
+      <a-plane id="opt-0" position="-0.65 -0.48 0.03" width="0.56" height="0.34" material="shader: flat"></a-plane>
+      <a-plane id="opt-1" position="0 -0.48 0.03" width="0.56" height="0.34" material="shader: flat"></a-plane>
+      <a-plane id="opt-2" position="0.65 -0.48 0.03" width="0.56" height="0.34" material="shader: flat"></a-plane>
     </a-entity>
 
-    <!-- 遊戲開始說明板 / 結算面板 (位於玩家正前方 1.9 公尺) -->
+    <!-- 遊戲開始說明板 / 結算面板 -->
     <a-entity id="start-panel" position="0 1.55 -1.9" visible="true">
       <a-plane id="info-board" position="0 0.12 0" width="1.85" height="1.15" material="shader: flat"></a-plane>
       <a-plane id="start-btn" class="clickable" position="0 -0.62 0.03" width="0.9" height="0.32" material="shader: flat"></a-plane>
@@ -134,7 +96,7 @@
   </a-scene>
 
   <script>
-    // 生僻字題庫 (含怪物名稱與外觀配色)
+    // 生僻字題庫
     const QUESTION_BANK = [
       {
         char: '龘',
@@ -203,16 +165,34 @@
     ];
 
     // 遊戲狀態
+    const MOVE_SPEED = 2.45; // 舒適慢速移動 (2.45 m/s)
     let state = {
       hp: 3,
-      maxHp: 3,
       currentIndex: 0,
       questions: [],
-      isPlaying: false,
-      isAnimating: false
+      mode: 'IDLE', // IDLE | RUNNING | BATTLE | ANIMATING | END
+      runTimer: 0,
+      runDuration: 4.8,
+      coinsCollected: 0,
+      isJumping: false,
+      jumpElapsed: 0,
+      jumpDuration: 1.25,
+      jumpHeight: 0.65
     };
 
-    // Canvas 文字繪製工具：生成動態紋理貼到 a-plane 上
+    const sceneryItems = [];
+
+    // 動態切換按鈕是否可被射線點擊（避免隱藏的按鈕擋到射線或誤觸）
+    function setClickable(el, enabled) {
+      if (!el) return;
+      if (enabled) {
+        el.classList.add('clickable');
+      } else {
+        el.classList.remove('clickable');
+      }
+    }
+
+    // Canvas 文字繪製工具
     function drawTextToPlane(planeEl, config) {
       const {
         width = 512,
@@ -232,18 +212,15 @@
       canvas.height = height;
       const ctx = canvas.getContext('2d');
 
-      // 背景
       ctx.fillStyle = bgColor;
       ctx.fillRect(0, 0, width, height);
 
-      // 邊框
       if (borderWidth > 0) {
         ctx.strokeStyle = borderColor;
         ctx.lineWidth = borderWidth;
         ctx.strokeRect(borderWidth / 2, borderWidth / 2, width - borderWidth, height - borderWidth);
       }
 
-      // 繪製多行文字
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       lines.forEach(line => {
@@ -275,7 +252,79 @@
       }
     }
 
-    // 用內建幾何形狀組裝不同瑪利歐風格怪物
+    // 建立可循環捲動的跑道景物
+    function initScrollingWorld() {
+      const world = document.getElementById('scrolling-world');
+      for (let i = 0; i < 8; i++) {
+        const zPos = -2 - i * 4.5;
+        const slice = document.createElement('a-entity');
+        slice.setAttribute('position', `0 0 ${zPos}`);
+
+        let html = `
+          <a-box position="0 0.03 0" width="3.32" height="0.02" depth="0.14" color="#558b2f"></a-box>
+          <a-box position="-1.75 0.25 0" width="0.25" height="0.5" depth="0.25" color="#d97706"></a-box>
+          <a-box position="1.75 0.25 0" width="0.25" height="0.5" depth="0.25" color="#d97706"></a-box>
+        `;
+
+        if (i % 2 === 0) {
+          html += `
+            <a-entity position="-2.3 0.45 0">
+              <a-cylinder radius="0.35" height="0.9" color="#00a800"></a-cylinder>
+              <a-cylinder position="0 0.45 0" radius="0.42" height="0.18" color="#00c800"></a-cylinder>
+            </a-entity>
+            <a-entity position="2.3 0.45 0">
+              <a-cylinder radius="0.35" height="0.9" color="#00a800"></a-cylinder>
+              <a-cylinder position="0 0.45 0" radius="0.42" height="0.18" color="#00c800"></a-cylinder>
+            </a-entity>
+            <a-entity position="-1.45 2.35 0">
+              <a-box width="0.45" height="0.45" depth="0.45" color="#fbd000"></a-box>
+            </a-entity>
+            <a-entity position="1.45 2.35 0">
+              <a-box width="0.45" height="0.45" depth="0.45" color="#fbd000"></a-box>
+            </a-entity>
+          `;
+        } else {
+          html += `
+            <a-cone position="-5.2 0.9 0" radius-bottom="2.2" radius-top="0.2" height="2.8" color="#2e8b57"></a-cone>
+            <a-cone position="5.2 0.7 0" radius-bottom="2.5" radius-top="0.2" height="2.4" color="#3cb371"></a-cone>
+            <a-entity position="${i % 4 === 1 ? -3.8 : 3.8} 3.8 0">
+              <a-sphere radius="0.65" color="#ffffff"></a-sphere>
+              <a-sphere radius="0.5" position="-0.55 -0.1 0" color="#ffffff"></a-sphere>
+              <a-sphere radius="0.5" position="0.55 -0.1 0" color="#ffffff"></a-sphere>
+            </a-entity>
+          `;
+        }
+
+        slice.innerHTML = html;
+
+        const coin = document.createElement('a-torus');
+        coin.setAttribute('position', '0 2.25 0');
+        coin.setAttribute('radius', '0.18');
+        coin.setAttribute('radius-tubular', '0.045');
+        coin.setAttribute('color', '#ffd700');
+        coin.setAttribute('animation', {
+          property: 'rotation',
+          to: '0 360 0',
+          dur: 1600,
+          loop: true,
+          easing: 'linear'
+        });
+        slice.appendChild(coin);
+
+        world.appendChild(slice);
+        sceneryItems.push({ el: slice, coin: coin, z: zPos, coinActive: true });
+      }
+    }
+
+    // 觸發一次柔和跳躍（只負責控制視覺跳起吃金幣，絕不影響怪物狀態或跳過題目）
+    function triggerJump() {
+      if (state.isJumping) return;
+      if (state.mode !== 'RUNNING') return; // 僅在跑酷階段可跳躍吃金幣，答題時專心選注音
+      state.isJumping = true;
+      state.jumpElapsed = 0;
+    }
+
+    // 組裝怪物外觀
     function spawnMonster(type) {
       const container = document.getElementById('monster-model');
       container.innerHTML = '';
@@ -383,24 +432,76 @@
         heart.setAttribute('visible', i <= state.hp);
       }
       const hudPlane = document.getElementById('hud-score-plane');
-      const stageNum = Math.min(state.currentIndex + 1, state.questions.length);
+      const stageNum = Math.min(state.currentIndex + 1, state.questions.length || QUESTION_BANK.length);
+      const total = state.questions.length || QUESTION_BANK.length;
       drawTextToPlane(hudPlane, {
-        width: 512,
-        height: 140,
+        width: 560,
+        height: 150,
         bgColor: '#0f172a',
         borderColor: '#fbd000',
         borderWidth: 8,
         lines: [
-          { text: `關卡進度：${stageNum} / ${state.questions.length}`, size: 42, bold: true, color: '#fbd000', y: 72 }
+          { text: `第 ${stageNum}/${total} 關 ｜ 金幣：${state.coinsCollected}`, size: 36, bold: true, color: '#fbd000', y: 76 }
         ]
       });
     }
 
-    // 載入當前題目
-    function loadQuestion() {
+    // 進入「往前跑酷前進」階段
+    function startRunningPhase() {
+      state.mode = 'RUNNING';
+      state.runTimer = 0;
+
+      // 隱藏答題面板並停用選項點擊
+      document.getElementById('quiz-ui').setAttribute('visible', false);
+      [0, 1, 2].forEach(idx => setClickable(document.getElementById(`opt-${idx}`), false));
+
+      // 顯示奔跑跳躍按鈕並啟用點擊
+      const runUi = document.getElementById('run-ui');
+      const jumpBtn = document.getElementById('jump-btn');
+      runUi.setAttribute('visible', true);
+      setClickable(jumpBtn, true);
+
       const q = state.questions[state.currentIndex];
       spawnMonster(q.monsterType);
 
+      const monsterStage = document.getElementById('monster-stage');
+      monsterStage.setAttribute('visible', true);
+      monsterStage.object3D.position.set(0, 0.45, -15);
+
+      drawTextToPlane(jumpBtn, {
+        width: 360,
+        height: 120,
+        bgColor: '#d97706',
+        borderColor: '#fef08a',
+        borderWidth: 8,
+        lines: [
+          { text: '⬆ 跳躍吃金幣', size: 38, bold: true, color: '#ffffff', y: 62 }
+        ]
+      });
+
+      updateHUD();
+    }
+
+    // 抵達怪物前方，停下腳步進入生僻字戰鬥答題（必定出現題目！）
+    function enterBattlePhase() {
+      state.mode = 'BATTLE';
+
+      // 停用跳躍按鈕並隱藏，避免阻擋射線
+      const runUi = document.getElementById('run-ui');
+      const jumpBtn = document.getElementById('jump-btn');
+      runUi.setAttribute('visible', false);
+      setClickable(jumpBtn, false);
+
+      // 確保怪物固定在前方 3.2 公尺處不會消失
+      const monsterStage = document.getElementById('monster-stage');
+      monsterStage.setAttribute('visible', true);
+      monsterStage.object3D.position.set(0, 0.45, -3.2);
+
+      // 顯示題目面板並啟用三個選項按鈕
+      document.getElementById('quiz-ui').setAttribute('visible', true);
+      [0, 1, 2].forEach(idx => setClickable(document.getElementById(`opt-${idx}`), true));
+
+      const q = state.questions[state.currentIndex];
       const qBoard = document.getElementById('question-board');
       drawTextToPlane(qBoard, {
         width: 760,
@@ -447,8 +548,8 @@
 
     // 處理玩家作答
     function handleAnswer(selectedIdx) {
-      if (!state.isPlaying || state.isAnimating) return;
-      state.isAnimating = true;
+      if (state.mode !== 'BATTLE') return;
+      state.mode = 'ANIMATING';
 
       const q = state.questions[state.currentIndex];
       const chosen = q.options[selectedIdx];
@@ -471,7 +572,7 @@
           bgColor: '#14532d',
           borderColor: '#4ade80',
           borderWidth: 6,
-          lines: [{ text: `答對了！「${q.char}」讀作 ${q.ans}，火球擊飛怪物！`, size: 30, bold: true, color: '#86efac', y: 58 }]
+          lines: [{ text: `答對了！「${q.char}」讀作 ${q.ans}，繼續往前跑！`, size: 30, bold: true, color: '#86efac', y: 58 }]
         });
 
         const fireball = document.getElementById('fireball');
@@ -503,13 +604,12 @@
 
         setTimeout(() => {
           state.currentIndex++;
-          state.isAnimating = false;
           if (state.currentIndex >= state.questions.length) {
             endGame(true);
           } else {
-            loadQuestion();
+            startRunningPhase();
           }
-        }, 1150);
+        }, 1200);
 
       } else {
         state.hp--;
@@ -544,9 +644,10 @@
         });
 
         setTimeout(() => {
-          state.isAnimating = false;
           if (state.hp <= 0) {
             endGame(false);
+          } else {
+            state.mode = 'BATTLE';
           }
         }, 900);
       }
@@ -556,19 +657,24 @@
     function startGame() {
       state.hp = 3;
       state.currentIndex = 0;
-      state.isPlaying = true;
-      state.isAnimating = false;
+      state.coinsCollected = 0;
       state.questions = [...QUESTION_BANK].sort(() => Math.random() - 0.5);
 
-      document.getElementById('start-panel').setAttribute('visible', false);
-      document.getElementById('quiz-ui').setAttribute('visible', true);
-      loadQuestion();
+      const startPanel = document.getElementById('start-panel');
+      const startBtn = document.getElementById('start-btn');
+      startPanel.setAttribute('visible', false);
+      setClickable(startBtn, false);
+
+      startRunningPhase();
     }
 
-    // 結束遊戲（通關或連錯三次陣亡）
+    // 結束遊戲
     function endGame(isWin) {
-      state.isPlaying = false;
+      state.mode = 'END';
       document.getElementById('quiz-ui').setAttribute('visible', false);
+      document.getElementById('run-ui').setAttribute('visible', false);
+      setClickable(document.getElementById('jump-btn'), false);
+      [0, 1, 2].forEach(idx => setClickable(document.getElementById(`opt-${idx}`), false));
       document.getElementById('monster-model').innerHTML = '';
 
       const startPanel = document.getElementById('start-panel');
@@ -576,6 +682,7 @@
       const startBtn = document.getElementById('start-btn');
 
       startPanel.setAttribute('visible', true);
+      setClickable(startBtn, true);
 
       if (isWin) {
         drawTextToPlane(infoBoard, {
@@ -585,10 +692,10 @@
           borderColor: '#fbd000',
           borderWidth: 14,
           lines: [
-            { text: '🎉 恭喜完全通關！ 🎉', size: 54, bold: true, color: '#fde047', y: 110 },
-            { text: '你成功擊敗所有生僻字怪物！', size: 38, bold: true, color: '#ffffff', y: 210 },
-            { text: `剩餘愛心：${state.hp} / 3 顆`, size: 34, color: '#6ee7b7', y: 295 },
-            { text: '點擊下方按鈕可再次挑戰冒險', size: 30, color: '#d1fae5', y: 390 }
+            { text: '🎉 恭喜完全通關！ 🎉', size: 54, bold: true, color: '#fde047', y: 100 },
+            { text: '你成功跑完所有關卡並擊敗怪物！', size: 36, bold: true, color: '#ffffff', y: 195 },
+            { text: `剩餘愛心：${state.hp}/3 顆 ｜ 收集金幣：${state.coinsCollected} 枚`, size: 32, color: '#6ee7b7', y: 285 },
+            { text: '點擊下方按鈕可再次挑戰冒險', size: 30, color: '#d1fae5', y: 385 }
           ]
         });
       } else {
@@ -599,10 +706,10 @@
           borderColor: '#ef4444',
           borderWidth: 14,
           lines: [
-            { text: '💀 遊戲結束 (GAME OVER) 💀', size: 50, bold: true, color: '#fca5a5', y: 110 },
-            { text: '累計答錯三次，愛心已歸零！', size: 38, bold: true, color: '#ffffff', y: 210 },
-            { text: `本次闖關進度：第 ${state.currentIndex + 1} 關`, size: 34, color: '#fde047', y: 295 },
-            { text: '別氣餒，點擊下方按鈕重新挑戰！', size: 30, color: '#fecaca', y: 390 }
+            { text: '💀 遊戲結束 (GAME OVER) 💀', size: 50, bold: true, color: '#fca5a5', y: 100 },
+            { text: '累計答錯三次，愛心已歸零！', size: 38, bold: true, color: '#ffffff', y: 195 },
+            { text: `闖關進度：第 ${state.currentIndex + 1} 關 ｜ 金幣：${state.coinsCollected} 枚`, size: 32, color: '#fde047', y: 285 },
+            { text: '別氣餒，點擊下方按鈕重新挑戰！', size: 30, color: '#fecaca', y: 385 }
           ]
         });
       }
@@ -617,7 +724,7 @@
       });
     }
 
-    // 繪製 VR 選單按鈕文字的獨立函式（確保每次進入 VR 或載入時皆能正確渲染）
+    // 繪製 VR 選單按鈕文字
     function renderVrMenuButtons() {
       const btnExitVr = document.getElementById('btn-exit-vr');
       const btnLobby = document.getElementById('btn-lobby');
@@ -651,8 +758,79 @@
       });
     }
 
-    // 初始化開始說明板與 VR 頭頂選單
+    // 主遊戲迴圈
+    let lastTime = performance.now();
+    function gameLoop(now) {
+      const dt = Math.min((now - lastTime) / 1000, 0.1);
+      lastTime = now;
+
+      const cameraEl = document.getElementById('camera');
+      const rigEl = document.getElementById('rig');
+      const vrMenuAnchor = document.getElementById('vr-menu-anchor');
+      const monsterStage = document.getElementById('monster-stage');
+
+      // 1. 舒適緩慢跳躍（僅影響 rig 高度以便吃金幣，絕不改變 currentIndex 或跳過怪物）
+      if (state.isJumping) {
+        state.jumpElapsed += dt;
+        const t = Math.min(state.jumpElapsed / state.jumpDuration, 1);
+        const offsetY = Math.sin(Math.PI * t) * state.jumpHeight;
+        rigEl.object3D.position.y = offsetY;
+
+        if (t >= 1) {
+          state.isJumping = false;
+          rigEl.object3D.position.y = 0;
+        }
+      }
+
+      // 2. 往前跑酷階段：怪物從遠處走到前方 3.2 公尺後必定停下並進入答題
+      if (state.mode === 'RUNNING') {
+        state.runTimer += dt;
+
+        sceneryItems.forEach(item => {
+          item.z += MOVE_SPEED * dt;
+
+          // 玩家跳躍經過金幣附近時吃到金幣
+          if (item.coinActive && state.isJumping && item.z > -1.6 && item.z < 0.8) {
+            item.coinActive = false;
+            item.coin.setAttribute('visible', false);
+            state.coinsCollected++;
+            updateHUD();
+          }
+
+          if (item.z > 3.5) {
+            item.z -= 8 * 4.5;
+            item.coinActive = true;
+            item.coin.setAttribute('visible', true);
+          }
+          item.el.object3D.position.z = item.z;
+        });
+
+        const progress = Math.min(state.runTimer / state.runDuration, 1);
+        const monsterZ = -15 + (11.8 * progress);
+        monsterStage.object3D.position.z = monsterZ;
+
+        // 無論玩家有沒有跳躍，只要跑到怪物面前 (progress >= 1)，就一定進入生僻字答題！
+        if (progress >= 1) {
+          enterBattlePhase();
+        }
+      }
+
+      // 3. VR 頭頂抬頭選單跟隨玩家頭部位置與左右轉向 (Y軸)
+      if (vrMenuAnchor.getAttribute('visible')) {
+        const camObj = cameraEl.object3D;
+        const anchorObj = vrMenuAnchor.object3D;
+        anchorObj.position.copy(camObj.position);
+        const euler = new THREE.Euler().setFromQuaternion(camObj.quaternion, 'YXZ');
+        anchorObj.rotation.set(0, euler.y, 0);
+      }
+
+      requestAnimationFrame(gameLoop);
+    }
+
+    // 初始化
     window.addEventListener('DOMContentLoaded', () => {
+      initScrollingWorld();
+
       const sceneEl = document.getElementById('scene');
       const infoBoard = document.getElementById('info-board');
       const startBtn = document.getElementById('start-btn');
@@ -665,12 +843,12 @@
           borderColor: '#fbd000',
           borderWidth: 14,
           lines: [
-            { text: '🍄 生僻字瑪利歐大冒險 🍄', size: 50, bold: true, color: '#fbd000', y: 85 },
-            { text: '【遊戲玩法說明】', size: 34, bold: true, color: '#38bdf8', y: 165 },
-            { text: '1. 跑酷路上遭遇怪物時，會跳出生僻字題目', size: 28, color: '#ffffff', y: 230 },
-            { text: '2. 點擊正確注音即可發射火球擊飛怪物', size: 28, color: '#86efac', y: 290 },
-            { text: '3. 答錯會被怪物撞擊扣 1 血，連錯三次死亡', size: 28, color: '#fca5a5', y: 350 },
-            { text: '支援平板觸控點擊與 Quest 手把射線點擊', size: 26, color: '#cbd5e1', y: 420 }
+            { text: '🍄 生僻字瑪利歐大冒險 🍄', size: 50, bold: true, color: '#fbd000', y: 80 },
+            { text: '【遊戲玩法說明】', size: 34, bold: true, color: '#38bdf8', y: 155 },
+            { text: '1. 沿著跑道往前奔跑，按搖桿可跳躍吃金幣', size: 28, color: '#fde047', y: 215 },
+            { text: '2. 遭遇怪物時選出正確生僻字讀音發射火球', size: 28, color: '#86efac', y: 275 },
+            { text: '3. 答錯會被怪物撞擊扣 1 血，連錯三次死亡', size: 28, color: '#fca5a5', y: 335 },
+            { text: '支援平板點擊、鍵盤空白鍵與 Quest 手把搖桿', size: 26, color: '#cbd5e1', y: 405 }
           ]
         });
 
@@ -693,13 +871,30 @@
         sceneEl.addEventListener('loaded', initAllTextures);
       }
 
-      // 綁定開始按鈕與選項點擊事件
-      startBtn.addEventListener('click', startGame);
-      [0, 1, 2].forEach(idx => {
-        document.getElementById(`opt-${idx}`).addEventListener('click', () => handleAnswer(idx));
+      startBtn.addEventListener('click', () => {
+        if (state.mode === 'IDLE' || state.mode === 'END') startGame();
       });
 
-      // 綁定 VR 選單按鈕事件
+      document.getElementById('jump-btn').addEventListener('click', (e) => {
+        e.stopPropagation();
+        triggerJump();
+      });
+
+      [0, 1, 2].forEach(idx => {
+        document.getElementById(`opt-${idx}`).addEventListener('click', (e) => {
+          e.stopPropagation();
+          handleAnswer(idx);
+        });
+      });
+
+      ['right-hand', 'left-hand'].forEach(handId => {
+        const handEl = document.getElementById(handId);
+        handEl.addEventListener('thumbstickdown', triggerJump);
+      });
+      window.addEventListener('keydown', (e) => {
+        if (e.code === 'Space') triggerJump();
+      });
+
       document.getElementById('btn-exit-vr').addEventListener('click', () => {
         document.querySelector('a-scene').exitVR();
       });
@@ -712,10 +907,7 @@
         window.location.reload();
       });
 
-      // 監聽 enter-vr 與 exit-vr 事件控制選單顯示與隱藏
       const vrMenuAnchor = document.getElementById('vr-menu-anchor');
-      const cameraEl = document.getElementById('camera');
-
       sceneEl.addEventListener('enter-vr', () => {
         vrMenuAnchor.setAttribute('visible', true);
         renderVrMenuButtons();
@@ -725,18 +917,7 @@
         vrMenuAnchor.setAttribute('visible', false);
       });
 
-      // 讓 VR 選單只跟隨玩家頭部的左右轉向 (Y軸) 與位置，不跟隨上下俯仰
-      function syncVrMenuYaw() {
-        if (vrMenuAnchor.getAttribute('visible')) {
-          const camObj = cameraEl.object3D;
-          const anchorObj = vrMenuAnchor.object3D;
-          anchorObj.position.copy(camObj.position);
-          const euler = new THREE.Euler().setFromQuaternion(camObj.quaternion, 'YXZ');
-          anchorObj.rotation.set(0, euler.y, 0);
-        }
-        requestAnimationFrame(syncVrMenuYaw);
-      }
-      requestAnimationFrame(syncVrMenuYaw);
+      requestAnimationFrame(gameLoop);
     });
   </script>
 
